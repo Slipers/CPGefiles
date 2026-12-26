@@ -11,9 +11,10 @@ Sur [console.cloud.google.com](https://console.cloud.google.com), connecté au c
 1. En haut, sélecteur de projet → **Nouveau projet**, nom `CPGefiles`, puis sélectionne-le.
 2. Cherche **Google Drive API** dans la barre du haut → **Activer**.
 3. Cherche **Google Auth Platform** → **Commencer** : nom `CPGefiles`, ton adresse, audience **Externe**.
-4. Menu **Audience** → **Publier l'application**. Sans cela, Google coupe l'accès au bout de 7 jours.
-5. Menu **Clients** → **Créer un client** → type **Application de bureau**, nom `CPGefiles`.
-6. Garde la fenêtre ouverte : l'**ID client** et le **code secret** servent aux étapes 2 et 3.
+4. Menu **Branding** : page d'accueil `https://github.com/Slipers/CPGefiles/tree/app`, règles de confidentialité `https://github.com/Slipers/CPGefiles/blob/app/docs/CONFIDENTIALITE.md`, domaine autorisé `github.com`, puis **Enregistrer**.
+5. Menu **Audience** → **Publier l'application**. Sans cela, Google coupe l'accès au bout de 7 jours.
+6. Menu **Clients** → **Créer un client** → type **Application de bureau**, nom `CPGefiles`.
+7. Garde la fenêtre ouverte : l'**ID client** et le **code secret** servent aux étapes 2 et 3.
 
 ## 2. Obtenir le jeton
 
@@ -62,4 +63,4 @@ Connecte-toi avec ton compte LaTeX Home Edition. Un dossier « CPGefiles » appa
 
 - L'application ne voit que les fichiers qu'elle a créés. Un fichier ajouté sur drive.google.com n'apparaît pas : importe-le depuis CPGefiles.
 - **Couper l'accès** : [myaccount.google.com/connections](https://myaccount.google.com/connections) → CPGefiles → supprimer. Il suffit ensuite de refaire les étapes 2 et 3.
-- Si un secret a fuité, supprime le client dans Google Cloud et recommence à partir de l'étape 1.5.
+- Si un secret a fuité, supprime le client dans Google Cloud et recommence à partir de l'étape 1.6.
