@@ -47,7 +47,9 @@
     let h = '';
     if (racine) {
       const mat = vus.filter(x => x.dossier), reste = vus.filter(x => !x.dossier);
-      h += `<section><h2>Reprendre</h2><div class="reprendre">${stock.recents().slice(0, 4).map(x => `<button class="carte-r" data-voir="${x.id}">${vignette(x)}<span><b>${esc(nomSimple(x.nom))}</b><small>${esc(ou(x))}</small></span></button>`).join('')}</div></section>`;
+      const rec = stock.recents().slice(0, 4);
+      h += rec.length ? `<section><h2>Reprendre</h2><div class="reprendre">${rec.map(x => `<button class="carte-r" data-voir="${x.id}">${vignette(x)}<span><b>${esc(nomSimple(x.nom))}</b><small>${esc(ou(x))}</small></span></button>`).join('')}</div></section>`
+        : `<section class="debut">${icone('importer', 30)}<div><b>Ajoute tes premiers fichiers</b><small>Ouvre une matière et glisse-les dedans depuis ton PC, ou importe-les ici.</small></div><button class="btn plein" data-importer>Importer des fichiers</button></section>`;
       h += `<section><h2>Mes dossiers</h2><div class="matieres">${mat.map(x => `<div class="matiere el" tabindex="0" role="button" data-id="${x.id}" draggable="true">${dossier(x.couleur, x.signe)}<b>${esc(x.nom)}</b><small>${pl(stock.compte(x.id), 'fichier')}</small>${boutonPlus(x)}</div>`).join('')}</div></section>`;
       if (reste.length) h += `<section><h2>Autres fichiers</h2>${corps(reste, false)}</section>`;
     } else if (!vus.length) h = rienIci();
@@ -371,6 +373,7 @@
     const d = s => e.target.closest(s); let b;
     if ((b = d('[data-vue]'))) return vue(b.dataset.vue);
     if ((b = d('[data-aller]'))) return aller(b.dataset.aller);
+    if (d('[data-importer]')) return $('#choix-fichiers').click();
     if ((b = d('[data-voir]'))) return apercu(b.dataset.voir);
     if ((b = d('[data-plus]'))) { const r = b.getBoundingClientRect(); return menuElement(b.dataset.plus, r.right - 230, r.bottom + 4); }
     if ((b = d('[data-tri]'))) { if (etat.tri === b.dataset.tri) etat.sens *= -1; else { etat.tri = b.dataset.tri; etat.sens = b.dataset.tri === 'nom' ? 1 : -1; } return rendre(); }

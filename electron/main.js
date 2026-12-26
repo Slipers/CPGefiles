@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
 
-const COULEURS = { light: { color: '#1b1340', symbolColor: '#f3f0ff' }, dark: { color: '#100c1e', symbolColor: '#f3f0ff' } };
+const COULEURS = { light: { color: '#00000000', symbolColor: '#f3f0ff' }, dark: { color: '#00000000', symbolColor: '#f3f0ff' } };
 const PAGE = path.join(__dirname, '..', 'index.html');
 let win = null;
 
