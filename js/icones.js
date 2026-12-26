@@ -45,5 +45,7 @@ window.CF = window.CF || {};
   const ext = nom => { const m = /\.([a-z0-9]{1,8})$/i.exec(nom); return m ? m[1].toLowerCase() : ''; };
   const type = nom => TYPES[ext(nom)] || ['···', '#6f6c7d'];
   const fichier = nom => { const [l, c] = type(nom); return `<svg class="fic" viewBox="0 0 40 40" aria-hidden="true"><path class="f1" d="M8 6a4 4 0 0 1 4-4h12l9 9v23a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4z"/><path class="f2" d="M24 2l9 9h-6a3 3 0 0 1-3-3z"/><rect x="4" y="19" width="26" height="13" rx="3.500" fill="${c}"/><text x="17" y="28.700" text-anchor="middle" font-size="9" font-weight="700" fill="#fff">${l}</text></svg>`; };
+  // Types ouverts dans leur logiciel depuis l'application de bureau (jamais de programme)
+  CF.OUVRABLES = ['lhe', 'docx', 'odt', 'xlsx', 'ods', 'pptx', 'odp'];
   Object.assign(CF, { icone, dossier, fichier, ext, type });
 })();

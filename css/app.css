@@ -111,6 +111,7 @@ dialog input, .carte input { width: 100%; height: 44px; padding: 0 13px; border:
 .sans-apercu { height: 100%; display: grid; place-content: center; justify-items: center; text-align: center; gap: 8px; } .sans-apercu .fic { width: 92px; height: 92px; margin-bottom: 10px; } .sans-apercu h2 { font-size: 19px; } .sans-apercu p { color: #a99fc9; }
 
 /* Connexion */
+#attente { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; color: #f3f0ff; background: #1b1340; -webkit-app-region: drag; } #attente p { max-width: 460px; } #attente button { -webkit-app-region: no-drag; } #attente .btn:not(.plein) { border-color: #ffffff3a; } #attente .btn:not(.plein):hover { background: #ffffff18; } .charge img { animation: pouls 1.400s ease-in-out infinite; } @keyframes pouls { 50% { transform: translateY(-7px); } }
 #connexion { height: 100%; overflow: auto; display: grid; place-items: center; padding: 24px 16px; -webkit-app-region: drag; background: radial-gradient(900px 620px at 82% 8%, #4b2ec4, transparent 70%), radial-gradient(700px 520px at 8% 96%, #17635f, transparent 70%), #1b1340; }
 .carte { -webkit-app-region: no-drag; width: min(410px, 100%); padding: 34px 34px 26px; border-radius: 24px; background: var(--fond); box-shadow: 0 30px 80px rgb(8 4 26 / .5); display: grid; } .carte img { margin: 0 auto 10px; } .carte h1 { text-align: center; font-size: 27px; } .doux { color: var(--doux); text-align: center; margin: 4px 0 12px; } .carte label { font-weight: 550; font-size: 14px; margin: 13px 0 6px; } .large { min-height: 46px; margin-top: 22px; } .lien { color: var(--acc-t); text-align: center; padding: 12px; font-weight: 550; } .note { font-size: 13px; color: var(--doux); text-align: center; } .erreur { margin-top: 14px; padding: 11px 13px; border-radius: 10px; color: var(--rouge); background: color-mix(in srgb, var(--rouge) 11%, transparent); font-size: 14px; }
 
@@ -121,4 +122,7 @@ dialog input, .carte input { width: 100%; height: 44px; padding: 0 13px; border:
   #barre { padding: 14px 16px 8px; } #contenu { padding: 4px 16px 40px; } .ligne, .avec-ou .ligne { grid-template-columns: minmax(0, 1fr) 40px; } .ligne .date, .ligne .taille, .ligne .ou, .tete button:not(:first-child) { display: none; } .coche { display: none; } .plus { opacity: 1; } .reprendre, .matieres, .grille { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
   .a-corps { padding: 10px 10px 80px; } .a-prec, .a-suiv { top: auto; bottom: 18px; } .a-act .btn span { display: none; } .fil button:first-child:not([aria-current]) { flex: none; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+.info { color: var(--acc-t); background: var(--choisi); }
+.a-info { text-align: center; margin-top: 18vh; color: #c9c0e4; }
+.t-liste em { font-style: normal; font-size: 13px; color: var(--rouge); } #transferts .lien { padding: 6px 8px; }

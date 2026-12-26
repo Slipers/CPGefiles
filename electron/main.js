@@ -1,6 +1,8 @@
 /* CPGefiles : application de bureau (Electron). */
-const { app, BrowserWindow, ipcMain, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, dialog, shell } = require('electron');
 const path = require('path');
+const fs = require('fs');
+const fsp = fs.promises;
 
 const COULEURS = { light: { color: '#1b1340', symbolColor: '#f3f0ff' }, dark: { color: '#100c1e', symbolColor: '#f3f0ff' } };
 const PAGE = path.join(__dirname, '..', 'index.html');
@@ -20,10 +22,86 @@ function creer() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.webContents.session.setPermissionRequestHandler((wc, permission, repondre) => repondre(false));
-  win.loadFile(PAGE);
+  // Un envoi est en cours : on demande avant de fermer
+  win.webContents.on('will-prevent-unload', e => {
+    const r = dialog.showMessageBoxSync(win, { type: 'warning', title: 'CPGefiles', message: 'Un envoi vers Google Drive est en cours.', detail: 'Si tu fermes maintenant, les fichiers restants ne seront pas importés.', buttons: ['Attendre', 'Fermer quand même'], defaultId: 0, cancelId: 0 });
+    if (r === 1) e.preventDefault();
+  });
+  win.loadFile(PAGE, process.argv.includes('--demo') ? { search: 'demo' } : undefined);
 }
 
 ipcMain.on('cpge:theme', (e, t) => { if (win && win.setTitleBarOverlay && process.platform === 'win32') win.setTitleBarOverlay({ ...(COULEURS[t] || COULEURS.light), height: 59 }); });
+
+/* Seule la page de l'application peut appeler les fonctions ci-dessous */
+const gerer = (nom, f) => ipcMain.handle('cpge:' + nom, (e, ...a) => { if (!win || e.senderFrame !== win.webContents.mainFrame) throw new Error('refusé'); return f(...a); });
+
+/* Nom accepté par Windows, sans chemin caché */
+const propre = n => { const s = String(n).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '').slice(0, 180) || 'fichier'; return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s) ? '_' + s : s; };
+const existe = p => fsp.access(p).then(() => true, () => false);
+
+/* ---------- Export : écriture par morceaux dans l'emplacement choisi ---------- */
+let sortie = null, suivant = 0;
+const ouverts = new Map();
+gerer('export-ou', async nom => {
+  const r = nom ? await dialog.showSaveDialog(win, { title: 'Exporter', defaultPath: path.join(app.getPath('downloads'), propre(nom)) })
+    : await dialog.showOpenDialog(win, { title: 'Choisir le dossier d\'export', buttonLabel: 'Exporter ici', defaultPath: app.getPath('downloads'), properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled) return false;
+  sortie = nom ? { fichier: r.filePath } : { dossier: r.filePaths[0] };
+  return true;
+});
+gerer('ecrire-ouvrir', async chemin => {
+  if (!sortie) throw new Error('Aucun emplacement choisi.');
+  let but = sortie.fichier;
+  if (!but) {
+    but = path.join(sortie.dossier, ...chemin.map(propre));
+    await fsp.mkdir(path.dirname(but), { recursive: true });
+    const { dir, name, ext } = path.parse(but);
+    for (let i = 2; await existe(but); i++) but = path.join(dir, `${name} (${i})${ext}`);   // n'écrase rien
+  }
+  const id = ++suivant;
+  ouverts.set(id, { f: await fsp.open(but + '.part', 'w'), but });
+  return id;
+});
+gerer('ecrire', async (id, octets) => { await ouverts.get(id).f.writeFile(octets); });
+gerer('ecrire-fermer', async (id, bon) => { const o = ouverts.get(id); ouverts.delete(id); await o.f.close(); if (bon) await fsp.rename(o.but + '.part', o.but); else await fsp.rm(o.but + '.part', { force: true }); });
+
+/* ---------- Copies ouvertes dans leur logiciel ----------
+   Une copie de travail par fichier ; à chaque enregistrement, la page l'envoie sur Drive.
+   « envoye » est la date de la dernière version envoyée : une copie plus récente n'est
+   jamais écrasée, même si l'application a été fermée entre-temps. */
+const OUVRABLES = /\.(lhe|docx|odt|xlsx|ods|pptx|odp)$/i;
+const RACINE = () => path.join(app.getPath('userData'), 'ouverts');
+let copies = null;
+const suivis = new Set();
+const lireCopies = () => copies || (copies = (() => { try { return JSON.parse(fs.readFileSync(path.join(RACINE(), 'index.json'), 'utf8')); } catch (e) { return {}; } })());
+const garderCopies = () => { fs.mkdirSync(RACINE(), { recursive: true }); fs.writeFileSync(path.join(RACINE(), 'index.json'), JSON.stringify(copies)); };
+const lieu = id => { const c = lireCopies()[id]; return c && path.join(RACINE(), id, c.nom); };
+const date = p => { try { return fs.statSync(p).mtimeMs; } catch (e) { return 0; } };
+function suivre(id) {
+  const p = lieu(id); if (suivis.has(p)) return; suivis.add(p);
+  let minuteur;
+  fs.watchFile(p, { interval: 1500 }, a => { if (!a.mtimeMs || a.mtimeMs === (lireCopies()[id] || {}).envoye) return; clearTimeout(minuteur); minuteur = setTimeout(() => { if (win) win.webContents.send('cpge:copie', id); }, 1200); });
+}
+gerer('ouvrir-copie', async (id, nom, octets) => {
+  if (!/^[\w-]{1,100}$/.test(id) || !OUVRABLES.test(nom)) throw new Error('Ce type de fichier ne s\'ouvre pas depuis CPGefiles.');
+  lireCopies(); nom = propre(nom);
+  const c = copies[id], ancien = c && lieu(id), enAvance = c && date(ancien) && date(ancien) !== c.envoye;
+  if (!enAvance) {
+    const p = path.join(RACINE(), id, nom);
+    await fsp.mkdir(path.dirname(p), { recursive: true });
+    try { await fsp.writeFile(p, Buffer.from(octets)); } catch (e) { return 'Ce fichier est déjà ouvert dans son logiciel.'; }
+    copies[id] = { nom, envoye: date(p) }; garderCopies();
+  } else if (win) win.webContents.send('cpge:copie', id);
+  suivre(id);
+  const err = await shell.openPath(lieu(id));
+  return err ? 'Aucun logiciel installé n\'ouvre ce type de fichier.' : '';
+});
+const lues = {};
+gerer('lire-copie', async id => { const p = lieu(id); if (!p || !date(p)) return null; lues[id] = date(p); const b = await fsp.readFile(p); return b.length ? b : null; });
+gerer('copie-envoyee', id => { if (lireCopies()[id]) { copies[id].envoye = lues[id]; garderCopies(); } });
+gerer('copies-modifiees', () => Object.keys(lireCopies()).filter(id => { const d = date(lieu(id)); if (d) suivre(id); return d && d !== copies[id].envoye; }));
+// Déconnexion : on efface les copies déjà envoyées, jamais un travail non enregistré sur Drive
+gerer('oublier-copies', async () => { for (const id of Object.keys(lireCopies())) { const p = lieu(id); if (date(p) && date(p) !== copies[id].envoye) continue; fs.unwatchFile(p); suivis.delete(p); await fsp.rm(path.join(RACINE(), id), { recursive: true, force: true }).catch(() => {}); delete copies[id]; } garderCopies(); });
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {

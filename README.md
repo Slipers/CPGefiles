@@ -4,7 +4,7 @@
 
 Application personnelle pour ranger mes fichiers de prépa (cours, TD, DS, colles) dans mon Google Drive.
 
-**État : maquette.** L'interface fonctionne avec des fichiers d'exemple. Google Drive et la connexion au compte ne sont pas encore reliés, et rien n'est enregistré à la fermeture.
+Réservée à un seul compte, avec une limite de 50 Go. Pour relier Google Drive la première fois : [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
 ## Lancer
 
@@ -15,7 +15,7 @@ npm install
 npm start
 ```
 
-Sans installation, `index.html` s'ouvre aussi dans un navigateur.
+`npm run demo` ouvre l'application avec des fichiers d'exemple, sans connexion.
 
 ## Raccourcis
 
@@ -30,4 +30,4 @@ Sans installation, `index.html` s'ouvre aussi dans un navigateur.
 
 ## Sécurité
 
-Le repo est public : aucun secret n'y est stocké. `npm install` active une vérification avant chaque commit, refaite par GitHub à chaque envoi. Pour la lancer à la main : `npm run secrets`.
+Le repo est public : aucun secret n'y est stocké. Les accès à Google restent dans les secrets de Supabase, et une fonction serveur refuse tout autre compte que le propriétaire. L'adresse et la clé `sb_publishable` visibles dans `js/config.js` sont publiques par conception. `npm install` active une vérification avant chaque commit, refaite par GitHub à chaque envoi. Pour la lancer à la main : `npm run secrets`.
