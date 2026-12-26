@@ -53,6 +53,7 @@ h1, h2, h3, p { margin: 0; } b { font-weight: 550; } small { font-size: 13px; co
 #nav .survol { background: #6d4aff !important; }
 .stockage { padding: 14px 12px 0; } .stockage p { font-size: 13.500px; margin-top: 9px; color: var(--cadre-d); } .stockage b { color: #fff; } .stockage small { color: var(--cadre-d); display: block; margin-top: 2px; }
 .jauge { display: block; height: 6px; border-radius: 9px; background: #ffffff24; overflow: hidden; } .jauge i { display: block; height: 100%; border-radius: 9px; background: linear-gradient(90deg, #8f73ff, #5fe0d3); }
+.stockage .jauge i { min-width: 4px; } .presque .jauge i { background: #f3b04b; } .plein .jauge i { background: #ff6b71; } .plein small { color: #ff9a9e; }
 #principal { position: relative; display: flex; flex-direction: column; background: var(--fond); border-top-left-radius: 18px; overflow: hidden; outline: 0; }
 
 /* Barre du contenu */

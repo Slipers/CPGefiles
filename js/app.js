@@ -78,8 +78,10 @@
   function rendreCote() {
     $('#nav').innerHTML = Object.entries(VUES).map(([k, [n, i]]) => `<button data-vue="${k}"${!etat.q && etat.vue === k && (k !== 'dossier' || etat.dossier === 'racine') ? ' aria-current="page"' : ''}>${icone(i)}<span>${n}</span></button>`).join('')
       + `<h3>Matières</h3>` + stock.enfants('racine').filter(x => x.dossier).sort((a, b) => (a.ordre ?? 99) - (b.ordre ?? 99)).map(x => `<button data-aller="${x.id}"${!etat.q && etat.vue === 'dossier' && stock.estDans(etat.dossier, x.id) ? ' aria-current="page"' : ''}>${dossier(x.couleur, x.signe)}<span>${esc(x.nom)}</span></button>`).join('');
-    const e = stock.espace(), p = e.utilise / e.total * 100;
-    $('#stockage').innerHTML = `<div class="jauge"><i style="width:${p}%"></i></div><p><b>${taille(e.utilise)}</b> sur ${taille(e.total)}</p><small>Maquette, chiffres et fichiers d'exemple</small>`;
+    const e = stock.espace(), p = Math.min(100, e.utilise / e.total * 100), plein = e.utilise >= e.total;
+    const note = plein ? 'Espace plein : import bloqué' : e.corbeille ? `dont ${taille(e.corbeille)} dans la corbeille` : 'Maquette, fichiers d\'exemple';
+    $('#stockage').className = 'stockage' + (plein ? ' plein' : p >= 90 ? ' presque' : '');
+    $('#stockage').innerHTML = `<div class="jauge" role="meter" aria-label="Espace utilisé" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p)}"><i style="width:${p}%"></i></div><p><b>${taille(e.utilise)}</b> sur ${taille(e.total)}</p><small>${note}</small>`;
   }
   function rendreBarre(vus) {
     const n = etat.choix.size;
@@ -187,6 +189,10 @@
   function importer(liste, parent) {
     const p = parent || (etat.vue === 'dossier' && !etat.q ? etat.dossier : 'racine');
     if (!liste.length) return;
+    // Tout ou rien : un dossier n'est jamais importé à moitié. Les imports en cours comptent.
+    const e = stock.espace(), poids = liste.reduce((s, x) => s + x.f.size, 0);
+    const reste = Math.max(0, e.total - e.utilise - envois.filter(x => x.p < 100).reduce((s, x) => s + x.f.size, 0));
+    if (poids > reste || !reste) return dialogue({ titre: 'Espace insuffisant', ok: 'Compris', seul: true, texte: `Cet import pèse ${taille(poids)} et il reste ${taille(reste)} sur les ${taille(e.total)} de CPGefiles. Rien n'a été ajouté. ${e.corbeille ? 'Vide la corbeille pour libérer ' + taille(e.corbeille) + '.' : 'Supprime des fichiers, puis vide la corbeille.'}` });
     const crees = new Map();
     liste.forEach(({ f, chemin }) => {
       let d = p, c = '';
@@ -280,10 +286,10 @@
   function dialogue(o) {
     return new Promise(fin => {
       dlg.className = '';
-      dlg.innerHTML = `<form method="dialog"><h2>${esc(o.titre)}</h2>${o.texte ? `<p>${esc(o.texte)}</p>` : ''}${o.champ !== undefined ? `<input id="dlg-champ" aria-label="${esc(o.indice || o.titre)}" maxlength="200" value="${esc(o.champ)}" placeholder="${esc(o.indice || '')}" autocomplete="off">` : ''}${o.html || ''}<div class="d-act"><button class="btn" type="button" data-non>Annuler</button><button class="btn plein${o.danger ? ' rouge' : ''}" value="ok">${esc(o.ok)}</button></div></form>`;
+      dlg.innerHTML = `<form method="dialog"><h2>${esc(o.titre)}</h2>${o.texte ? `<p>${esc(o.texte)}</p>` : ''}${o.champ !== undefined ? `<input id="dlg-champ" aria-label="${esc(o.indice || o.titre)}" maxlength="200" value="${esc(o.champ)}" placeholder="${esc(o.indice || '')}" autocomplete="off">` : ''}${o.html || ''}<div class="d-act">${o.seul ? '' : '<button class="btn" type="button" data-non>Annuler</button>'}<button class="btn plein${o.danger ? ' rouge' : ''}" value="ok">${esc(o.ok)}</button></div></form>`;
       const c = $('#dlg-champ');
       dlg.returnValue = '';
-      dlg.querySelector('[data-non]').onclick = () => dlg.close('');
+      if (!o.seul) dlg.querySelector('[data-non]').onclick = () => dlg.close('');
       dlg.onclose = () => fin(dlg.returnValue !== 'ok' ? null : c ? c.value.trim() : o.valeur ? o.valeur() : true);
       dlg.showModal();
       if (c) { c.focus(); c.setSelectionRange(0, o.sel === undefined ? c.value.length : o.sel); }

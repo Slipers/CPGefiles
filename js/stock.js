@@ -1,5 +1,6 @@
 /* Accès aux fichiers. La maquette garde tout en mémoire ; à l'étape 3, un autre
    objet avec les mêmes méthodes parlera à Google Drive, sans changer l'interface. */
+CF.QUOTA = 50e9;   // limite que je me fixe : 50 Go pour tout CPGefiles
 (function () {
   const JOUR = 864e5, noeuds = new Map();
   let n = 0;
@@ -46,6 +47,10 @@
     jeter(ids) { ids.forEach(id => { get(id).corbeille = true; get(id).jete = Date.now(); }); },
     restaurer(ids) { ids.forEach(id => { const x = get(id); if (x.parent !== 'racine' && (!get(x.parent) || dansCorbeille(get(x.parent)))) x.parent = 'racine'; x.nom = nomLibre(x.nom, x.parent, id); x.corbeille = false; }); },
     effacer(ids) { ids.forEach(id => { tous().filter(x => x.parent === id).forEach(x => CF.stock.effacer([x.id])); noeuds.delete(id); }); },
-    espace: () => CF.DEMO_ESPACE,
+    // La corbeille compte aussi : ses fichiers occupent toujours le Drive
+    espace() {
+      const f = tous().filter(x => !x.dossier), s = l => l.reduce((t, x) => t + x.taille, 0);
+      return { utilise: s(f), corbeille: s(f.filter(dansCorbeille)), total: CF.QUOTA };
+    },
   };
 })();

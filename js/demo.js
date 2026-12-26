@@ -34,4 +34,3 @@ CF.DEMO = [
   ['Anglais', 'anglais', 'rouge', { Vocabulaire: [['Society chapter 3.pdf', .4, 44]], Colles: [['Article de presse annoté.pdf', 1.5, 10]] }],
   ['TIPE', 'tipe', 'jaune', { Bibliographie: [['Portance et profils NACA.pdf', 6.2, 14, 'e']], Expériences: [['Mesures soufflerie.csv', .2, 4], ['Maquette aile.png', 2.8, 4]] }],
 ];
-CF.DEMO_ESPACE = { utilise: 1.24e12, total: 5e12 };
