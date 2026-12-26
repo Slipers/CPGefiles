@@ -114,14 +114,19 @@
       return x;
     },
     // Envoie un fichier de l'ordinateur ; il n'apparaît qu'une fois reçu en entier
-    async envoyer(f, parent, avance) {
-      await preparer(1);
+    async envoyer(f, parent, avance, signal) {
+      const stop = () => { if (signal && signal.aborted) throw new DOMException('Envoi annulé', 'AbortError'); };
+      await preparer(1); stop();
       const r = { parent, nom: nomLibre(f.name, parent) }; reserves.add(r);
       try {
         const id = nouvelId();
-        if (demo) { for (let p = 0; p < 1; p += .12 + Math.random() * .12) { avance(p); await new Promise(o => setTimeout(o, 110)); } return poser({ id, nom: r.nom, parent, taille: f.size, fichier: f }); }
-        await file;   // le dossier d'arrivée doit exister sur Drive
-        const d = await CF.drive.envoyer({ id, meta: { name: r.nom, parents: [vrai(parent)] }, blob: f, avance });
+        if (demo) { for (let p = 0; p < 1; p += .12 + Math.random() * .12) { stop(); avance(p); await new Promise(o => setTimeout(o, 110)); } return poser({ id, nom: r.nom, parent, taille: f.size, fichier: f }); }
+        await file; stop();   // le dossier d'arrivée doit exister sur Drive
+        const d = await CF.drive.envoyer({ id, meta: { name: r.nom, parents: [vrai(parent)] }, blob: f, avance, signal }).catch(e => {
+          // Annulé juste au moment où Drive finissait de le recevoir : on retire le fichier
+          if (e.name === 'AbortError') distant(() => CF.drive.supprimer(id));
+          throw e;
+        });
         const x = poser({ id, nom: r.nom, parent: parent === 'racine' || get(parent) ? parent : 'racine', cree: Date.now() });
         majFichier(x, d); retenir(x, f); photo(); return x;
       } finally { reserves.delete(r); }

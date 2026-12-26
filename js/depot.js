@@ -1,5 +1,6 @@
 /* Zone de dépôt animée : un dossier s'ouvre quand on glisse des fichiers, puis les avale au dépôt.
-   CF.depot(zone) → { ouvrir(lieu, n), bouger(e), fermer(), lacher() } */
+   CF.depot(zone) → { ouvrir(lieu, n), bouger(e), fermer(), lacher() }
+   CF.deposes(dataTransfer) → { liste: [{ f, chemin }], dossiers: [chemin] } : fichiers et dossiers déposés */
 window.CF = window.CF || {};
 CF.depot = z => {
   let t = 0;
@@ -34,4 +35,17 @@ CF.depot = z => {
     fermer() { cacher('sort', 180); },
     lacher() { cacher('lache', 620); },
   };
+};
+CF.deposes = async dt => {
+  // À lire tout de suite : après une attente, le navigateur vide la liste. Un fichier seul n'a pas besoin de l'exploration.
+  const liste = [], dossiers = [], entrees = [];
+  for (const i of dt.items) { const e = i.webkitGetAsEntry && i.webkitGetAsEntry(), f = i.getAsFile(); if (e && e.isDirectory) entrees.push(e); else if (f) liste.push({ f, chemin: [] }); }
+  const lire = async (e, c) => {
+    if (e.isFile) return liste.push({ f: await new Promise((o, n) => e.file(o, n)), chemin: c });
+    const ici = c.concat(e.name), l = e.createReader(); let lot;
+    dossiers.push(ici);
+    do { lot = await new Promise((o, n) => l.readEntries(o, n)); for (const y of lot) await lire(y, ici); } while (lot.length);
+  };
+  try { for (const e of entrees) await lire(e, []); } catch (_) { throw new CF.Erreur('LECTURE', 'Un des dossiers n\'a pas pu être lu : rien n\'a été ajouté. S\'il vient d\'un zip, extrais-le d\'abord.'); }
+  return { liste, dossiers };
 };

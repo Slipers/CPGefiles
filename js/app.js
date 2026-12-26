@@ -310,23 +310,20 @@
   }
 
   /* ---------- Import ---------- */
-  const envois = CF.file($('#transferts'), () => rendre());
-  async function importer(liste, parent) {
-    const p = parent || (etat.vue === 'dossier' && !etat.q ? etat.dossier : 'racine');
-    if (!liste.length) return;
+  const envois = CF.file($('#transferts'), () => {
+    // Import annulé : le dossier affiché a pu partir à la corbeille
+    const x = etat.vue === 'dossier' && !etat.q && stock.chemin(etat.dossier).find(y => y.corbeille);
+    if (x) aller(x.parent); else rendre();
+  });
+  const ici = () => etat.vue === 'dossier' && !etat.q ? etat.dossier : 'racine';
+  async function importer(liste, dossiers = [], p = ici()) {
+    if (!liste.length && !dossiers.length) return;
     if (stock.lecture) return toast('Hors connexion : l\'import reprendra avec internet.');
     await stock.actualiser(3e4);
     // Tout ou rien : un dossier n'est jamais importé à moitié. Les imports en cours comptent.
     const poids = liste.reduce((s, x) => s + x.f.size, 0);
     if (!await tient(poids, 'Cet import')) return;
-    const crees = new Map(), chemins = new Set(liste.flatMap(({ chemin: c }) => c.map((_, i) => c.slice(0, i + 1).join('/'))));
-    try { await stock.preparer(chemins.size); } catch (er) { return toast(CF.compte.traduire(er).message); }
-    envois.ajouter(liste.map(({ f, chemin }) => {
-      let d = p, c = '';
-      chemin.forEach(s => { c += '/' + s; if (!crees.has(c)) crees.set(c, stock.creerDossier(s, d).id); d = crees.get(c); });
-      return { f, d };
-    }));
-    rendre();
+    try { await envois.importer(liste, dossiers, p); } catch (er) { toast(CF.compte.traduire(er).message); }
   }
   // Reste-t-il assez de place ? Sinon, on explique et rien n'est ajouté.
   async function tient(poids, quoi) {
@@ -337,19 +334,6 @@
   }
   const deChoix = l => [...l].map(f => ({ f, chemin: (f.webkitRelativePath || '').split('/').slice(0, -1) }));
   ['#choix-fichiers', '#choix-dossier'].forEach(s => $(s).addEventListener('change', e => { importer(deChoix(e.target.files)); e.target.value = ''; }));
-  // Dossiers déposés depuis l'explorateur : on parcourt leur arborescence
-  async function deDepot(dt) {
-    // À lire tout de suite : après une attente, le navigateur vide la liste. Un fichier seul n'a pas besoin de l'exploration.
-    const r = [], entrees = [];
-    for (const i of dt.items) { const e = i.webkitGetAsEntry && i.webkitGetAsEntry(), f = i.getAsFile(); if (e && e.isDirectory) entrees.push(e); else if (f) r.push({ f, chemin: [] }); }
-    const lire = async (e, c) => {
-      if (e.isFile) return r.push({ f: await new Promise((o, n) => e.file(o, n)), chemin: c });
-      const l = e.createReader(); let lot;
-      do { lot = await new Promise((o, n) => l.readEntries(o, n)); for (const y of lot) await lire(y, c.concat(e.name)); } while (lot.length);
-    };
-    for (const e of entrees) await lire(e, []);
-    return r;
-  }
 
   /* ---------- Glisser-déposer ---------- */
   let glisse = null, prof = 0; const depot = CF.depot($('#depot'));
@@ -373,7 +357,10 @@
   document.addEventListener('drop', async e => {
     e.preventDefault(); prof = 0; depot.lacher(); nettoyer();
     if (glisse) { const t = cible(e), g = glisse; glisse = null; if (t && !g.some(id => stock.estDans(t.id, id))) deplacer(g, t.id); return; }
-    if (externe(e) && !$('#app').hidden && !vu && !$('#dlg').open) importer(await deDepot(e.dataTransfer));
+    if (externe(e) && !$('#app').hidden && !vu && !$('#dlg').open) {
+      const p = ici();
+      try { const d = await CF.deposes(e.dataTransfer); await importer(d.liste, d.dossiers, p); } catch (er) { toast(CF.compte.traduire(er).message); }
+    }
   });
 
   // Cadre de sélection. Dans la liste, il part aussi du vide d'une ligne : le nom et l'icône servent à déplacer.
