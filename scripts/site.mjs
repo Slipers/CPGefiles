@@ -10,7 +10,7 @@ process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 const S = '_site', { version } = JSON.parse(readFileSync('package.json', 'utf8'));
 rmSync(S, { recursive: true, force: true }); mkdirSync(S);
 cpSync('site', S, { recursive: true });
-for (const f of ['css/app.css', 'vendor/inter', 'vendor/supabase', 'build/logo.svg', 'build/icon.png', ...['config', 'icones', 'demo', 'compte', 'drive', 'stock', 'apercu', 'envois'].map(n => `js/${n}.js`)]) cpSync(f, `${S}/${f}`, { recursive: true });
+for (const f of ['css/app.css', 'vendor/inter', 'vendor/supabase', 'build/logo.svg', 'build/icon.png', ...['config', 'icones', 'demo', 'compte', 'drive', 'stock', 'apercu', 'envois', 'depot'].map(n => `js/${n}.js`)]) cpSync(f, `${S}/${f}`, { recursive: true });
 // Le numéro de version évite de mélanger une page récente et d'anciens scripts gardés en cache
 writeFileSync(`${S}/index.html`, readFileSync(`${S}/index.html`, 'utf8').replace(/((?:src|href)="[^"#:]+\.(?:js|css))"/g, `$1?v=${version}"`));
 writeFileSync(`${S}/.nojekyll`, '');

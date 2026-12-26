@@ -339,19 +339,20 @@
   ['#choix-fichiers', '#choix-dossier'].forEach(s => $(s).addEventListener('change', e => { importer(deChoix(e.target.files)); e.target.value = ''; }));
   // Dossiers déposés depuis l'explorateur : on parcourt leur arborescence
   async function deDepot(dt) {
-    const entrees = [...dt.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean), r = [];
+    // À lire tout de suite : après une attente, le navigateur vide la liste. Un fichier seul n'a pas besoin de l'exploration.
+    const r = [], entrees = [];
+    for (const i of dt.items) { const e = i.webkitGetAsEntry && i.webkitGetAsEntry(), f = i.getAsFile(); if (e && e.isDirectory) entrees.push(e); else if (f) r.push({ f, chemin: [] }); }
     const lire = async (e, c) => {
       if (e.isFile) return r.push({ f: await new Promise((o, n) => e.file(o, n)), chemin: c });
       const l = e.createReader(); let lot;
       do { lot = await new Promise((o, n) => l.readEntries(o, n)); for (const y of lot) await lire(y, c.concat(e.name)); } while (lot.length);
     };
-    if (!entrees.length) return [...dt.files].map(f => ({ f, chemin: [] }));
     for (const e of entrees) await lire(e, []);
     return r;
   }
 
   /* ---------- Glisser-déposer ---------- */
-  let glisse = null, prof = 0;
+  let glisse = null, prof = 0; const depot = CF.depot($('#depot'));
   const cible = e => { const c = e.target.closest('[data-id],[data-aller]'); if (!c) return null; const id = c.dataset.id || c.dataset.aller; return id === 'racine' || (stock.get(id) || {}).dossier ? { c, id } : null; };
   const nettoyer = () => { $$('.survol').forEach(x => x.classList.remove('survol')); };
   document.addEventListener('dragstart', e => {
@@ -359,18 +360,26 @@
     const id = el.dataset.id; if (!etat.choix.has(id)) choisir([id], id);
     if (stock.lecture || etat.vue === 'corbeille') return e.preventDefault();
     glisse = [...etat.choix]; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', glisse.map(i => stock.get(i).nom).join('\n'));
-    const f = document.createElement('div'); f.className = 'fantome'; f.textContent = glisse.length > 1 ? pl(glisse.length, 'élément') : stock.get(id).nom; document.body.append(f); e.dataTransfer.setDragImage(f, 12, 12); setTimeout(() => f.remove());
+    const f = document.createElement('div'); f.className = 'fantome'; const x = stock.get(id), n = glisse.length;
+    f.innerHTML = `${x.dossier ? dossier(x.couleur, x.signe) : fichier(x.nom)}<b>${esc(x.nom)}</b>${n > 1 ? `<i>${n}</i>` : ''}`; if (n > 1) f.classList.add('pile');
+    document.body.append(f); e.dataTransfer.setDragImage(f, 20, 20);
+    setTimeout(() => { f.remove(); if (glisse) $$('.el').forEach(y => y.classList.toggle('part', glisse.includes(y.dataset.id))); });
   });
-  document.addEventListener('dragend', () => { glisse = null; nettoyer(); });
+  document.addEventListener('dragend', () => { glisse = null; nettoyer(); $$('.part').forEach(y => y.classList.remove('part')); });
   const externe = e => !glisse && e.dataTransfer && [...e.dataTransfer.types].includes('Files');
-  document.addEventListener('dragenter', e => { if (externe(e) && !$('#app').hidden && !vu && !$('#dlg').open) { prof++; const c = etat.vue === 'dossier' && etat.dossier !== 'racine' ? stock.get(etat.dossier).nom : 'Mes fichiers'; $('#depot-ou').textContent = 'Import dans « ' + c + ' »'; $('#depot').hidden = false; } });
-  document.addEventListener('dragleave', e => { if (externe(e) && --prof <= 0) { prof = 0; $('#depot').hidden = true; } });
-  document.addEventListener('dragover', e => { e.preventDefault(); nettoyer(); if (!glisse) return; const t = cible(e); const ok = t && !glisse.some(id => stock.estDans(t.id, id)); e.dataTransfer.dropEffect = ok ? 'move' : 'none'; if (ok) t.c.classList.add('survol'); });
+  document.addEventListener('dragenter', e => { if (externe(e) && !$('#app').hidden && !vu && !$('#dlg').open) { prof++; const c = etat.vue === 'dossier' && etat.dossier !== 'racine' ? stock.get(etat.dossier).nom : 'Mes fichiers'; depot.ouvrir(c, e.dataTransfer.items.length); } });
+  document.addEventListener('dragleave', e => { if (externe(e) && --prof <= 0) { prof = 0; depot.fermer(); } });
+  document.addEventListener('dragover', e => { e.preventDefault(); depot.bouger(e); nettoyer(); if (!glisse) return; const t = cible(e); const ok = t && !glisse.some(id => stock.estDans(t.id, id)); e.dataTransfer.dropEffect = ok ? 'move' : 'none'; if (ok) t.c.classList.add('survol'); });
   document.addEventListener('drop', async e => {
-    e.preventDefault(); prof = 0; $('#depot').hidden = true; nettoyer();
+    e.preventDefault(); prof = 0; depot.lacher(); nettoyer();
     if (glisse) { const t = cible(e), g = glisse; glisse = null; if (t && !g.some(id => stock.estDans(t.id, id))) deplacer(g, t.id); return; }
     if (externe(e) && !$('#app').hidden && !vu && !$('#dlg').open) importer(await deDepot(e.dataTransfer));
   });
+
+  // Cadre de sélection. Dans la liste, il part aussi du vide d'une ligne : le nom et l'icône servent à déplacer.
+  CF.cadre({ zone: $('#contenu'), base: () => etat.choix,
+    permis: e => !vu && !dlg.open && !e.target.closest('button, a, input, select, .tete, .coche') && (e.target.closest('.ligne.el:not(.choisi)') ? !e.target.closest('.nom > b, .nom > svg, .nom > .dos, .nom > .fic') : !e.target.closest('.el, .carte-r')),
+    change: ids => choisir(ids, [...ids].pop()) });
 
   /* ---------- Menus ---------- */
   function menu(x, y, items) {
@@ -554,7 +563,7 @@
         };
       } });
   }
-  const raccourcis = () => dialogue({ titre: 'Raccourcis clavier', ok: 'Fermer', seul: true, html: `<dl class="infos touches">${[['Ctrl K', 'Rechercher'], ['Entrée', 'Ouvrir'], ['F2', 'Renommer'], ['Suppr', 'Mettre à la corbeille'], ['Ctrl A', 'Tout sélectionner'], ['Ctrl C', 'Copier'], ['Ctrl X', 'Couper'], ['Ctrl V', 'Coller'], ['Ctrl Z', 'Annuler la dernière action'], ['Retour arrière', 'Dossier parent'], ['← →', 'Fichier précédent ou suivant, dans l\'aperçu'], ['Échap', 'Fermer']].map(([k, t]) => `<dt><kbd>${k}</kbd></dt><dd>${t}</dd>`).join('')}</dl>` });
+  const raccourcis = () => dialogue({ titre: 'Raccourcis clavier', ok: 'Fermer', seul: true, html: `<dl class="infos touches">${[['Ctrl K', 'Rechercher'], ['Entrée', 'Ouvrir'], ['F2', 'Renommer'], ['Suppr', 'Mettre à la corbeille'], ['Ctrl A', 'Tout sélectionner'], ['Glisser', 'Depuis un espace vide : encadrer des fichiers. Avec Ctrl, compléter la sélection'], ['Ctrl C', 'Copier'], ['Ctrl X', 'Couper'], ['Ctrl V', 'Coller'], ['Ctrl Z', 'Annuler la dernière action'], ['Retour arrière', 'Dossier parent'], ['← →', 'Fichier précédent ou suivant, dans l\'aperçu'], ['Échap', 'Fermer']].map(([k, t]) => `<dt><kbd>${k}</kbd></dt><dd>${t}</dd>`).join('')}</dl>` });
   const auto = matchMedia('(prefers-color-scheme: dark)');
 
   /* Mise à jour prête : compte à rebours, en pause tant que quelque chose est en cours */
@@ -626,7 +635,7 @@
   }
 
   if (bureau) document.body.classList.add('bureau', bureau.plateforme);
-  $('#menu').innerHTML = icone('menu'); $('#ico-recherche').innerHTML = icone('recherche', 18); $('#ico-depot').innerHTML = icone('importer', 44); $('#nouveau').innerHTML = icone('plus') + '<span>Nouveau</span>';
+  $('#menu').innerHTML = icone('menu'); $('#ico-recherche').innerHTML = icone('recherche', 18); $('#nouveau').innerHTML = icone('plus') + '<span>Nouveau</span>';
   appliquer(); auto.onchange = appliquer;
   if (CF.MODE_DEMO) { $('#mail').placeholder = 'Mode démo : clique sur « Se connecter »'; } else if (CF.compte.memorise()) entrer();
 })();
