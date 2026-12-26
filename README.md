@@ -34,7 +34,7 @@ npm start
 
 ## Publier une version
 
-Changer `version` dans `package.json`, puis pousser un tag `vX.Y.Z` du même numéro. GitHub construit l'installateur, le teste sous Windows et ne le publie que si tout passe.
+Changer `version` dans `package.json`, puis pousser sur `app`. GitHub construit l'installateur, le teste sous Windows et ne le publie que si tout passe.
 
 ## Sécurité
 

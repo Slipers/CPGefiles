@@ -1,26 +1,35 @@
 # Construit l'installateur, l'installe et l'essaie sur un vrai Windows, mise à jour comprise.
-# Avec un tag vX.Y.Z, il est ensuite publié dans les Releases, seulement si tout est bon.
+# Si le numéro de version de package.json n'est pas encore publié, il part ensuite dans les
+# Releases, seulement si tout est bon. Le tag vX.Y.Z est créé à ce moment-là.
 name: Installateur Windows
 on:
   push:
-    tags: ["v*"]
     branches: [app]
     paths: ["electron/**", "package*.json", "scripts/essai-*", ".github/workflows/installateur.yml"]
 permissions:
   contents: read
+concurrency:
+  group: installateur
 jobs:
   construire:
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      nouvelle: ${{ steps.version.outputs.nouvelle }}
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
-      - name: Le tag et la version correspondent
+      - name: Cette version est-elle déjà publiée ?
+        id: version
         shell: bash
         run: |
           V="$(node -p "require('./package.json').version")"
-          [ "$GITHUB_REF_TYPE" != tag ] || [ "v$V" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME, version $V"; exit 1; }
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version inattendue : $V"; exit 1; }
+          N=oui; [ -z "$(git ls-remote --tags origin "refs/tags/v$V")" ] || N=non
+          echo "Version $V, nouvelle : $N"
+          echo "version=$V" >> "$GITHUB_OUTPUT"; echo "nouvelle=$N" >> "$GITHUB_OUTPUT"
           echo "VERSION=$V" >> "$GITHUB_ENV"
       - run: node scripts/verifier-secrets.mjs
       - run: npm ci
@@ -54,7 +63,7 @@ jobs:
             dist/capture.png
   publier:
     needs: construire
-    if: github.ref_type == 'tag'
+    if: needs.construire.outputs.nouvelle == 'oui'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -64,7 +73,8 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          V: ${{ needs.construire.outputs.version }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --draft --title "CPGefiles ${GITHUB_REF_NAME#v}" --notes "Application Windows. Télécharge le fichier CPGefiles-Setup, puis ouvre-le. Elle est réservée au compte de son propriétaire."
-          gh release upload "$GITHUB_REF_NAME" dist/*.exe dist/*.blockmap dist/latest.yml
-          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          gh release view "v$V" >/dev/null 2>&1 || gh release create "v$V" --draft --target "$GITHUB_SHA" --title "CPGefiles $V" --notes "Application Windows. Télécharge le fichier CPGefiles-Setup, puis ouvre-le. Elle est réservée au compte de son propriétaire."
+          gh release upload "v$V" --clobber dist/*.exe dist/*.blockmap dist/latest.yml
+          gh release edit "v$V" --draft=false --latest
