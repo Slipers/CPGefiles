@@ -6,7 +6,11 @@ Application personnelle pour ranger mes fichiers de prépa (cours, TD, DS, colle
 
 Réservée à un seul compte, avec une limite de 50 Go. Pour relier Google Drive la première fois : [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
-## Lancer
+## Installer
+
+Télécharger `CPGefiles-Setup` dans la [dernière version](https://github.com/Slipers/CPGefiles/releases/latest), puis l'ouvrir. L'application n'est pas signée : si Windows affiche un avertissement, *Informations complémentaires* puis *Exécuter quand même*. Les mises à jour s'installent ensuite toutes seules.
+
+## Lancer depuis le code
 
 Il faut [Node.js](https://nodejs.org) 22 ou plus.
 
@@ -27,6 +31,10 @@ npm start
 | `Suppr` | Mettre à la corbeille |
 | `Ctrl` `A` | Tout sélectionner |
 | `Retour arrière` | Dossier parent |
+
+## Publier une version
+
+Changer `version` dans `package.json`, puis pousser un tag `vX.Y.Z` du même numéro. GitHub construit l'installateur, le teste sous Windows et ne le publie que si tout passe.
 
 ## Sécurité
 

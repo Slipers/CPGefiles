@@ -13,6 +13,10 @@ CPGefiles est une application personnelle, réservée à un seul compte : celui 
 - L'autorisation d'accès à Google Drive est gardée dans les secrets du serveur Supabase, jamais dans le code public.
 - L'appareil garde la liste des fichiers, les fichiers choisis pour le mode hors ligne et les copies ouvertes dans un autre logiciel. Ces données sont effacées à la déconnexion, sauf un document modifié qui n'a pas encore été envoyé sur Google Drive.
 
+## Mises à jour
+
+L'application installée demande régulièrement à GitHub s'il existe une nouvelle version. Aucune donnée personnelle n'est jointe à cette demande.
+
 ## Partage
 
 Aucune donnée n'est vendue, partagée, utilisée pour de la publicité ou pour entraîner une intelligence artificielle. L'application ne contient aucun outil de mesure d'audience.

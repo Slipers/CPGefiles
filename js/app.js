@@ -186,7 +186,9 @@
     toast(`${pl(faits.length, 'élément déplacé', 'éléments déplacés')} vers « ${vers === 'racine' ? 'Mes fichiers' : stock.get(vers).nom} »`, () => { origine.filter(o => faits.includes(o[0])).forEach(([id, p]) => stock.deplacer([id], p)); rendre(); });
   }
   /* Export : vers l'emplacement choisi (application), ou en téléchargement (navigateur) */
-  async function exporter(l) {
+  let exports = 0;
+  async function exporter(l) { exports++; try { await exporterTout(l); } finally { exports--; } }
+  async function exporterTout(l) {
     const f = [];
     const voir = (x, c) => { if (x.dossier) stock.enfants(x.id).forEach(y => voir(y, c.concat(x.nom))); else f.push({ x, c: c.concat(x.nom) }); };
     l.forEach(x => voir(x, []));
@@ -425,7 +427,28 @@
   const sombre = () => document.documentElement.dataset.theme === 'dark';
   function theme(t) { document.documentElement.dataset.theme = t; $('#theme').innerHTML = icone(t === 'dark' ? 'soleil' : 'lune'); if (bureau) bureau.theme(t); }
   $('#theme').onclick = () => { const t = sombre() ? 'light' : 'dark'; memo('theme', t); theme(t); };
-  $('#compte').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); menu(r.right - 230, r.bottom + 6, [!CF.MODE_DEMO && !stock.lecture && ['restaurer', 'Actualiser', async () => { await stock.actualiser(0); toast('À jour avec Google Drive'); }], ['sortir', 'Se déconnecter', sortir]].filter(Boolean)); };
+  $('#compte').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); menu(r.right - 230, r.bottom + 6, [!CF.MODE_DEMO && !stock.lecture && ['restaurer', 'Actualiser', async () => { await stock.actualiser(0); toast('À jour avec Google Drive'); }], maj && ['importer', 'Redémarrer pour mettre à jour', installerMaj], ['sortir', 'Se déconnecter', sortir], version && ['oeil', 'Version ' + version, () => toast(maj ? `La version ${maj} s'installera à la fermeture.` : 'Les mises à jour s\'installent toutes seules.')]].filter(Boolean)); };
+  let version = '', maj = null;
+  /* Mise à jour prête : compte à rebours, en pause tant que quelque chose est en cours */
+  let compteur = null;
+  const libre = () => !envois.some(actif) && !stock.occupe() && !exports;
+  function installerMaj() { if (!libre()) return toast('Attends la fin des envois et des exports. La mise à jour s\'installera aussi à la fermeture.'); clearInterval(compteur); $('#maj').innerHTML = '<span>Installation…</span>'; bureau.installerMaj(); }
+  function majRecue(m) {
+    const z = $('#maj');
+    if (m.etat === 'rien') { z.hidden = true; return; }
+    z.hidden = false;
+    if (m.etat === 'cours') { z.innerHTML = `<span>Mise à jour ${esc(m.version)} : ${m.p} %</span>`; return; }
+    maj = m.version; let reste = 10;
+    z.innerHTML = '<span></span><button>Redémarrer</button><button>Plus tard</button>';
+    const [oui, non] = z.querySelectorAll('button'), dire = () => { z.firstChild.textContent = `CPGefiles ${maj} est prête` + (reste < 10 ? ` : redémarrage dans ${reste} s` : ''); };
+    oui.onclick = installerMaj; non.onclick = () => { clearInterval(compteur); z.hidden = true; };
+    dire(); clearInterval(compteur);
+    compteur = setInterval(() => {
+      const saisie = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && document.activeElement.value;
+      reste = libre() && calme() && !saisie ? reste - 1 : 10;
+      if (reste < 1) installerMaj(); else dire();
+    }, 1000);
+  }
   const ecran = z => ['#connexion', '#attente', '#app'].forEach(s => { $(s).hidden = s !== z; });
   function attendre(t, erreur) { $('#attente-txt').textContent = t; $('#attente-act').hidden = !erreur; $('#attente').classList.toggle('charge', !erreur); ecran('#attente'); }
   const refuser = t => { const z = $('#err-connexion'); z.className = 'erreur'; z.textContent = t; z.hidden = false; };
@@ -468,7 +491,11 @@
   addEventListener('focus', () => { if (!$('#app').hidden && calme() && !envois.some(actif)) stock.actualiser(6e4); });
   addEventListener('online', () => { if (stock.lecture && !$('#app').hidden) { if (vu) fermerApercu(); entrer(); } });
   addEventListener('beforeunload', e => { if (!CF.MODE_DEMO && (envois.some(actif) || stock.occupe())) e.preventDefault(); });
-  if (bureau) bureau.surCopie(reprendreCopie);
+  if (bureau) {
+    bureau.surCopie(reprendreCopie);
+    bureau.version().then(v => { version = v; });
+    bureau.surMaj(majRecue);
+  }
 
   if (bureau) document.body.classList.add('bureau', bureau.plateforme);
   $('#menu').innerHTML = icone('menu'); $('#ico-recherche').innerHTML = icone('recherche', 18); $('#ico-depot').innerHTML = icone('importer', 44); $('#nouveau').innerHTML = icone('plus') + '<span>Nouveau</span>';

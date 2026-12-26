@@ -3,6 +3,7 @@ const { app, BrowserWindow, ipcMain, Menu, dialog, shell } = require('electron')
 const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
+const { autoUpdater } = require('electron-updater');
 
 const COULEURS = { light: { color: '#00000000', symbolColor: '#f3f0ff' }, dark: { color: '#00000000', symbolColor: '#f3f0ff' } };
 const PAGE = path.join(__dirname, '..', 'index.html');
@@ -103,12 +104,32 @@ gerer('copies-modifiees', () => Object.keys(lireCopies()).filter(id => { const d
 // Déconnexion : on efface les copies déjà envoyées, jamais un travail non enregistré sur Drive
 gerer('oublier-copies', async () => { for (const id of Object.keys(lireCopies())) { const p = lieu(id); if (date(p) && date(p) !== copies[id].envoye) continue; fs.unwatchFile(p); suivis.delete(p); await fsp.rm(path.join(RACINE(), id), { recursive: true, force: true }).catch(() => {}); delete copies[id]; } garderCopies(); });
 
+/* ---------- Mises à jour ----------
+   Comme LaTeX Home Edition : à chaque ouverture, l'application regarde dans les Releases
+   GitHub, télécharge la nouvelle version, puis redémarre dessus. La page affiche l'avancement
+   et choisit le moment (jamais pendant un envoi). Reportée, elle s'installe à la fermeture. */
+let prete = null, visee = null;
+const direMaj = m => { if (win) win.webContents.send('cpge:maj', m); };
+autoUpdater.autoDownload = true;
+autoUpdater.autoInstallOnAppQuit = true;
+autoUpdater.disableWebInstaller = true;
+autoUpdater.logger = null;
+autoUpdater.on('update-available', i => { visee = i.version; direMaj({ etat: 'cours', version: visee, p: 0 }); });
+autoUpdater.on('download-progress', p => direMaj({ etat: 'cours', version: visee, p: Math.round(p.percent) }));
+autoUpdater.on('update-downloaded', i => { prete = i.version; direMaj({ etat: 'prete', version: prete }); });
+autoUpdater.on('error', () => { if (!prete) direMaj({ etat: 'rien' }); });   // hors ligne : nouvel essai plus tard
+function chercherMaj() { if (app.isPackaged && !prete) autoUpdater.checkForUpdates().catch(() => {}); }
+gerer('version', () => app.getVersion());
+gerer('installer-maj', () => { if (prete) autoUpdater.quitAndInstall(true, true); });
+
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(() => {
     if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
+    app.setAppUserModelId('com.slipers.cpgefiles');
     creer();
+    win.webContents.once('did-finish-load', chercherMaj); setInterval(chercherMaj, 4 * 3600e3);
     app.on('activate', () => { if (!win) creer(); });
   });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

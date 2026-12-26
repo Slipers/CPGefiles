@@ -1,7 +1,7 @@
 {
   "name": "cpgefiles",
   "productName": "CPGefiles",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Mes fichiers de prépa, rangés dans mon Google Drive",
   "author": "Slipers",
@@ -11,9 +11,70 @@
     "demo": "electron . --demo",
     "relier-drive": "node scripts/relier-drive.mjs",
     "secrets": "node scripts/verifier-secrets.mjs",
-    "prepare": "node scripts/installer-hooks.mjs"
+    "prepare": "node scripts/installer-hooks.mjs",
+    "installateur": "electron-builder --win --publish never"
   },
   "devDependencies": {
-    "electron": "^45.8.2"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "homepage": "https://github.com/Slipers/CPGefiles",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Slipers/CPGefiles.git"
+  },
+  "build": {
+    "appId": "com.slipers.cpgefiles",
+    "productName": "CPGefiles",
+    "copyright": "Slipers",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "index.html",
+      "css/**",
+      "js/**",
+      "vendor/**",
+      "electron/**",
+      "build/icon.png",
+      "build/logo.svg",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "CPGefiles-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "CPGefiles",
+      "deleteAppDataOnUninstall": false
+    },
+    "electronLanguages": [
+      "fr",
+      "en-US"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Slipers",
+        "repo": "CPGefiles"
+      }
+    ]
   }
 }
