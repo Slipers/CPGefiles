@@ -72,26 +72,31 @@
   }
 
   /* ---------- Import ---------- */
-  const envois = CF.file($('#transferts'), () => { if (ouvert && !vu) rendre(); });
-  async function importer(fichiers) {
-    const d = ici(); if (!fichiers.length) return;
+  const envois = CF.file($('#transferts'), () => {
+    if (!ouvert) return;
+    // Import annulé : le dossier affiché a pu partir à la corbeille
+    const x = stock.chemin(ici()).find(y => y.corbeille);
+    if (x) location.hash = x.parent === 'racine' ? '' : x.parent; else if (!vu) rendre();
+  });
+  async function importer(liste, dossiers = [], d = ici()) {
+    const fichiers = liste.map(x => x.f); if (!liste.length && !dossiers.length) return;
     await stock.actualiser(3e4);
     // Tout ou rien, comme dans l'application ; les imports en cours comptent
     const e = stock.espace(), somme = l => l.reduce((s, f) => s + f.size, 0), reste = Math.max(0, e.total - e.utilise - envois.poids());
     if (somme(fichiers) > reste || !reste) return toast(`Espace insuffisant : cet import pèse ${taille(somme(fichiers))} et il reste ${taille(reste)}. Rien n'a été ajouté.`);
-    envois.ajouter(fichiers.map(f => ({ f, d })));
+    try { await envois.importer(liste, dossiers, d); } catch (er) { toast(CF.compte.traduire(er).message); }
   }
-  $('#choix-fichiers').onchange = e => { importer([...e.target.files]); e.target.value = ''; };
+  $('#choix-fichiers').onchange = e => { importer([...e.target.files].map(f => ({ f, chemin: [] }))); e.target.value = ''; };
   let prof = 0;
   const externe = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files') && ouvert && !vu && !q;
   const depot = CF.depot($('#depot'));
   addEventListener('dragenter', e => { if (externe(e) && ++prof) depot.ouvrir((stock.get(ici()) || {}).nom || 'Mes fichiers', e.dataTransfer.items.length); });
   addEventListener('dragleave', e => { if (externe(e) && --prof <= 0) { prof = 0; depot.fermer(); } });
   addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); depot.bouger(e); } });
-  addEventListener('drop', e => {
+  addEventListener('drop', async e => {
     const bon = externe(e); e.preventDefault(); prof = 0; if (!bon) return depot.fermer(); depot.lacher();
-    if ([...e.dataTransfer.items].some(i => { const x = i.webkitGetAsEntry && i.webkitGetAsEntry(); return x && x.isDirectory; })) return toast('Pour importer un dossier entier, utilise l\'application.');
-    importer([...e.dataTransfer.files]);
+    const p = ici();
+    try { const d = await CF.deposes(e.dataTransfer); await importer(d.liste, d.dossiers, p); } catch (er) { toast(CF.compte.traduire(er).message); }
   });
 
   /* ---------- Connexion ---------- */

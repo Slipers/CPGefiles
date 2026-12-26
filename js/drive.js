@@ -32,25 +32,27 @@
   const un = r => r.json();
 
   // Envoi du contenu en une fois, avec la progression ; recommence si la connexion coupe
-  function pousser(url, blob, avance) {
+  function pousser(url, blob, avance, signal) {
     return new Promise((ok, non) => {
-      const x = new XMLHttpRequest();
+      const x = new XMLHttpRequest(), stop = () => non(new DOMException('Envoi annulé', 'AbortError'));
+      if (signal && signal.aborted) return stop();
+      if (signal) signal.addEventListener('abort', () => { x.abort(); stop(); }, { once: true });
       x.open('PUT', url); x.upload.onprogress = e => avance(e.loaded / Math.max(1, blob.size));
       x.onload = () => { if (x.status === 200 || x.status === 201) return ok(JSON.parse(x.responseText)); const e = new CF.Erreur('ENVOI', 'Google Drive a refusé l\'envoi (' + x.status + ').'); e.statut = x.status; non(e); };
       x.onerror = () => { const e = new CF.Erreur('RESEAU', 'Envoi interrompu : vérifie ta connexion.'); e.statut = 0; non(e); };
       x.send(blob);
     });
   }
-  async function envoyer({ id, meta, blob, avance = () => {}, existe }) {
+  async function envoyer({ id, meta, blob, avance = () => {}, existe, signal }) {
     for (let i = 0; ; i++) {
       try {
         const r = await appel(adr(ENVOI, existe ? 'files/' + id : 'files', { uploadType: 'resumable', fields: CHAMPS }), {
-          methode: existe ? 'PATCH' : 'POST', corps: existe ? {} : Object.assign({ id }, meta),
+          signal, methode: existe ? 'PATCH' : 'POST', corps: existe ? {} : Object.assign({ id }, meta),
           entetes: { 'X-Upload-Content-Type': blob.type || 'application/octet-stream', 'X-Upload-Content-Length': String(blob.size) },
         });
         const url = r.headers.get('Location');
         if (!url) throw new CF.Erreur('ENVOI', 'Google Drive n\'a pas ouvert l\'envoi.');
-        const f = await pousser(url, blob, avance);
+        const f = await pousser(url, blob, avance, signal);
         if (Number(f.size) !== blob.size) throw new CF.Erreur('ENVOI', 'Le fichier reçu par Google Drive est incomplet.');
         return f;
       } catch (e) {
