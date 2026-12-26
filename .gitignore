@@ -1,0 +1,15 @@
+node_modules/
+dist/
+*.log
+.claude/
+
+# Secrets et notes locales : jamais sur GitHub
+.env
+.env.*
+*.pem
+*.key
+*secret*.json
+credentials*.json
+token*.json
+CONTEXTE.md
+supabase/.temp/

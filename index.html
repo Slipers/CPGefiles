@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-src blob:; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>CPGefiles</title>
+<link rel="icon" href="build/logo.svg">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<section id="connexion">
+  <form class="carte" id="form-connexion" novalidate>
+    <img src="build/logo.svg" alt="" width="84" height="84">
+    <h1>CPGefiles</h1>
+    <p class="doux">Connecte-toi avec ton compte LaTeX Home Edition.</p>
+    <label for="mail">Adresse e-mail</label>
+    <input id="mail" type="email" autocomplete="username" placeholder="toi@exemple.fr">
+    <label for="mdp">Mot de passe</label>
+    <input id="mdp" type="password" autocomplete="current-password">
+    <p class="erreur" id="err-connexion" role="alert" hidden></p>
+    <button class="btn plein large" type="submit">Se connecter</button>
+    <button class="lien" type="button" id="voir-refus">Voir le message de refus</button>
+    <p class="note">Maquette : aucune connexion réelle, clique simplement sur « Se connecter ».</p>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <header id="haut">
+    <button class="ico" id="menu" aria-label="Ouvrir le menu"></button>
+    <div class="marque"><img src="build/logo.svg" alt="" width="30" height="30"><span>CPGefiles</span></div>
+    <label class="recherche"><span id="ico-recherche"></span>
+      <input id="q" type="search" placeholder="Rechercher un cours, un TD, une colle…" aria-label="Rechercher" autocomplete="off" spellcheck="false"><kbd>Ctrl K</kbd></label>
+    <button class="ico" id="theme" aria-label="Changer de thème"></button>
+    <button class="avatar" id="compte" aria-label="Mon compte">S</button>
+  </header>
+  <aside id="cote">
+    <button class="btn plein nouveau" id="nouveau"></button>
+    <nav id="nav" aria-label="Navigation"></nav>
+    <div class="stockage" id="stockage"></div>
+  </aside>
+  <main id="principal" tabindex="-1">
+    <div id="barre"></div>
+    <div id="contenu"></div>
+    <div id="depot" hidden><div><span id="ico-depot"></span><b>Dépose tes fichiers ici</b><span id="depot-ou"></span></div></div>
+  </main>
+</div>
+
+<div id="voile" hidden></div>
+<div id="menu-contexte" class="menu" role="menu" hidden></div>
+<section id="transferts" aria-label="Imports" hidden></section>
+<div id="toast" role="status" hidden></div>
+<dialog id="dlg"></dialog>
+<section id="apercu" role="dialog" aria-modal="true" aria-label="Aperçu" hidden></section>
+<input type="file" id="choix-fichiers" multiple hidden>
+<input type="file" id="choix-dossier" webkitdirectory hidden>
+
+<script src="js/icones.js"></script>
+<script src="js/demo.js"></script>
+<script src="js/stock.js"></script>
+<script src="js/apercu.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

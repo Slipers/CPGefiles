@@ -1,0 +1,17 @@
+{
+  "name": "cpgefiles",
+  "productName": "CPGefiles",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mes fichiers de prépa, rangés dans mon Google Drive",
+  "author": "Slipers",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "secrets": "node scripts/verifier-secrets.mjs",
+    "prepare": "node scripts/installer-hooks.mjs"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
+  }
+}
