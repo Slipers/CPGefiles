@@ -38,7 +38,7 @@
   async function preparer(nb) { if (!demo) while (pool.length < nb) pool.push(...await CF.drive.ids(Math.max(100, nb - pool.length))); }
   const nouvelId = () => { if (demo) return 'n' + (++n); if (!pool.length) throw new CF.Erreur('RESEAU', 'Google Drive ne répond pas : réessaie dans un instant.'); return pool.pop(); };
 
-  const depuisDrive = f => { const p = f.appProperties || {}; return { id: f.id, nom: f.name, dossier: f.mimeType === CF.drive.DOSSIER, taille: Number(f.size) || 0, date: Date.parse(f.modifiedTime), favori: !!f.starred, corbeille: !!f.explicitlyTrashed, signe: p.signe, couleur: p.couleur, ordre: p.ordre === undefined ? undefined : Number(p.ordre), version: f.md5Checksum || f.modifiedTime, horsligne: horsLigne.has(f.id), reel: (f.parents || [])[0] }; };
+  const depuisDrive = f => { const p = f.appProperties || {}; return { id: f.id, nom: f.name, dossier: f.mimeType === CF.drive.DOSSIER, taille: Number(f.size) || 0, date: Date.parse(f.modifiedTime), favori: !!f.starred, corbeille: !!f.explicitlyTrashed, signe: p.signe, couleur: p.couleur, ordre: p.ordre === undefined ? undefined : Number(p.ordre), version: f.md5Checksum || f.modifiedTime, horsligne: horsLigne.has(f.id), ajoute: Date.parse(f.createdTime) || 0, note: f.description || '', partage: !!f.shared, reel: (f.parents || [])[0] }; };
 
   async function charger() {
     const l = await CF.drive.lister(), r = l.filter(f => (f.appProperties || {}).cpge);
@@ -56,6 +56,7 @@
     noeuds.forEach(x => { if (x.reel === racine || !get(x.reel)) x.parent = 'racine'; else x.parent = x.reel; });
     if (incomplet) await creerModele();
     horsLigne.forEach(id => { if (!get(id)) CF.local.oter('fichiers', id).catch(() => {}); });
+    CF.local.cles('divers').then(l => l.forEach(k => { if (String(k).startsWith('vignette:') && !get(k.slice(9))) CF.local.oter('divers', k); })).catch(() => {});
     dernier = Date.now(); photo();
   }
   // Dossiers de départ ; reprend là où elle en était si la première fois a été interrompue
@@ -77,14 +78,16 @@
   /* ---------- Contenu des fichiers ---------- */
   async function contenu(x, signal) {
     if (x.fichier) return x.fichier;
+    if (!x.version && attente) await file;   // copie encore en cours sur Drive
     const c = contenus.get(x.id); if (c && c.version === x.version) return c.blob;
     const l = await CF.local.lire('fichiers', x.id).catch(() => null);
     if (l && (l.version === x.version || CF.stock.lecture)) return l.blob;
     if (CF.stock.lecture) throw new CF.Erreur('HORSLIGNE', 'Ce fichier n\'est pas gardé hors ligne.');
     const blob = await (await CF.drive.telecharger(x.id, signal)).blob();
-    if (blob.size < 6e7) { contenus.set(x.id, { version: x.version, blob }); if (contenus.size > 6) contenus.delete(contenus.keys().next().value); }
+    retenir(x, blob);
     return blob;
   }
+  function retenir(x, blob) { if (blob.size < 6e7) { contenus.set(x.id, { version: x.version, blob }); if (contenus.size > 6) contenus.delete(contenus.keys().next().value); } }
   async function garder(id) { const x = get(id), blob = await contenu(x); await CF.local.ecrire('fichiers', id, { version: x.version, blob }); horsLigne.add(id); }
 
   function majFichier(x, f) { Object.assign(x, { taille: Number(f.size) || 0, date: Date.parse(f.modifiedTime) || Date.now(), version: f.md5Checksum || f.modifiedTime }); if (x.horsligne) garder(x.id).catch(() => {}); }
@@ -96,6 +99,7 @@
     async actualiser(age) { if (demo || CF.stock.lecture || attente || Date.now() - dernier < age) return; dernier = Date.now(); distant(async () => { if (attente > 1) return; await charger(); surMaj.forEach(f => f()); }); await file; },
     async ouvrirHorsLigne() { const l = await CF.local.lire('divers', 'liste').catch(() => null); if (!l) return false; noeuds.clear(); l.forEach(x => noeuds.set(x.id, x)); CF.stock.lecture = true; return true; },
     async oublier() { noeuds.clear(); contenus.clear(); reserves.clear(); pool = []; racine = null; dernier = 0; horsLigne = new Set(); CF.stock.lecture = false; await CF.local.vider().catch(() => {}); },
+    lourds: () => vivants().filter(x => !x.dossier).sort((a, b) => b.taille - a.taille).slice(0, 100),
     recents: () => vivants().filter(x => !x.dossier).sort((a, b) => b.date - a.date).slice(0, 20),
     favoris: () => vivants().filter(x => x.favori), horsligne: () => vivants().filter(x => x.horsligne),
     corbeille: () => tous().filter(x => x.corbeille),
@@ -103,9 +107,10 @@
       const mots = sansAccent(q).split(/\s+/).filter(Boolean);
       return vivants().filter(x => { const t = sansAccent(chemin(x.id).map(y => y.nom).join(' ')), nom = sansAccent(x.nom); return mots.every(m => t.includes(m)) && mots.some(m => nom.includes(m)); });
     },
-    creerDossier(nom, parent) {
-      const x = poser({ id: nouvelId(), nom: nomLibre(nom, parent), parent, dossier: true, couleur: (get(parent) || {}).couleur, cree: Date.now() });
-      distant(() => CF.drive.creerDossier(x.id, x.nom, vrai(x.parent), x.couleur && { couleur: x.couleur }));
+    creerDossier(nom, parent, o = {}) {
+      const x = poser({ id: nouvelId(), nom: nomLibre(nom, parent), parent, dossier: true, couleur: o.couleur || (get(parent) || {}).couleur, signe: o.signe || undefined, ordre: o.ordre, cree: Date.now() });
+      const props = {}; if (x.couleur) props.couleur = x.couleur; if (x.signe) props.signe = x.signe; if (x.ordre !== undefined) props.ordre = String(x.ordre);
+      distant(() => CF.drive.creerDossier(x.id, x.nom, vrai(x.parent), props));
       return x;
     },
     // Envoie un fichier de l'ordinateur ; il n'apparaît qu'une fois reçu en entier
@@ -118,10 +123,37 @@
         await file;   // le dossier d'arrivée doit exister sur Drive
         const d = await CF.drive.envoyer({ id, meta: { name: r.nom, parents: [vrai(parent)] }, blob: f, avance });
         const x = poser({ id, nom: r.nom, parent: parent === 'racine' || get(parent) ? parent : 'racine', cree: Date.now() });
-        majFichier(x, d); photo(); return x;
+        majFichier(x, d); retenir(x, f); photo(); return x;
       } finally { reserves.delete(r); }
     },
     async nouvelleVersion(id, blob) { const x = get(id); if (!x) throw new CF.Erreur('notFound', 'Ce fichier n\'existe plus.'); majFichier(x, await CF.drive.envoyer({ id, blob, existe: true })); contenus.delete(id); photo(); return x; },
+    // Nom, icône et couleur d'un dossier. Ses sous-dossiers de la même couleur suivent.
+    personnaliser(id, { nom, signe, couleur }) {
+      const x = get(id), de = x.couleur, corps = {};
+      if (nom && nom !== x.nom) { x.nom = nomLibre(nom, x.parent, id); corps.name = x.nom; }
+      if ((signe || undefined) !== x.signe || couleur !== de) { x.signe = signe || undefined; x.couleur = couleur; corps.appProperties = { signe: signe || null, couleur }; }
+      if (Object.keys(corps).length) distant(() => CF.drive.modifier(id, corps));
+      if (couleur !== de) tous().filter(y => y.dossier && y.id !== id && y.couleur === de && estDans(y.id, id)).forEach(y => { y.couleur = couleur; distant(() => CF.drive.modifier(y.id, { appProperties: { couleur } })); });
+      return x;
+    },
+    // Copie de fichiers ou de dossiers entiers, faite par Google sans rien télécharger
+    async copier(ids, parent) {
+      const compter = id => 1 + tous().filter(y => y.parent === id && !y.corbeille).reduce((s, y) => s + compter(y.id), 0);
+      const un = (id, p, nom) => {
+        const x = get(id), dedans = enfants(id);
+        if (x.dossier) { const d = CF.stock.creerDossier(nom || x.nom, p, { couleur: x.couleur, signe: x.signe }); dedans.forEach(y => un(y.id, d.id)); return d; }
+        const c = poser({ id: nouvelId(), nom: nomLibre(nom || x.nom, p), parent: p, taille: x.taille, fichier: x.fichier, cree: Date.now() });
+        distant(async () => { majFichier(c, await CF.drive.copier(id, c.id, c.nom, vrai(p))); surMaj.forEach(f => f()); });
+        return c;
+      };
+      await preparer(ids.reduce((s, id) => s + compter(id), 0));
+      return ids.map(id => { const x = get(id), m = /^(.*?)(\.[a-z0-9]{1,8})?$/i.exec(x.nom); return un(id, parent, x.parent === parent ? (x.dossier ? x.nom + ' - copie' : `${m[1]} - copie${m[2] || ''}`) : x.nom).id; });
+    },
+    noter(id, note) { const x = get(id); x.note = note; distant(() => CF.drive.modifier(id, { description: note })); },
+    versions: id => (demo ? Promise.resolve([]) : CF.drive.versions(id)),
+    async contenuVersion(id, v) { return (await CF.drive.telechargerVersion(id, v)).blob(); },
+    async partager(id, v) { if (!demo) await (v ? CF.drive.partager(id) : CF.drive.neplusPartager(id)); get(id).partage = v; photo(); },
+    ranger(ids) { ids.forEach((id, i) => { const x = get(id); if (x.ordre === i) return; x.ordre = i; distant(() => CF.drive.modifier(id, { appProperties: { ordre: String(i) } })); }); },
     renommer(id, nom) { const x = get(id); x.nom = nomLibre(nom, x.parent, id); const v = x.nom; distant(() => CF.drive.modifier(id, { name: v })); return x; },
     deplacer(ids, parent) {
       return ids.filter(id => {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://temejdqaocdqqoodqjyk.supabase.co https://www.googleapis.com; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-src blob:; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://temejdqaocdqqoodqjyk.supabase.co https://www.googleapis.com; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-src blob:; worker-src blob:; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>CPGefiles</title>
 <link rel="icon" href="build/logo.svg">
 <link rel="stylesheet" href="css/app.css">
@@ -27,7 +27,7 @@
 <div id="app" hidden>
   <header id="haut">
     <button class="ico" id="menu" aria-label="Ouvrir le menu"></button>
-    <div class="marque"><img src="build/logo.svg" alt="" width="30" height="30"><span>CPGefiles</span></div>
+    <button class="marque" data-aller="racine" title="Page principale" aria-label="CPGefiles, page principale"><img src="build/logo.svg" alt="" width="30" height="30"><span>CPGefiles</span></button>
     <label class="recherche"><span id="ico-recherche"></span>
       <input id="q" type="search" placeholder="Rechercher un cours, un TD, une colle…" aria-label="Rechercher" autocomplete="off" spellcheck="false"><kbd>Ctrl K</kbd></label>
     <button class="ico" id="theme" aria-label="Changer de thème"></button>
@@ -36,7 +36,7 @@
   <aside id="cote">
     <button class="btn plein nouveau" id="nouveau"></button>
     <nav id="nav" aria-label="Navigation"></nav>
-    <div class="stockage" id="stockage"></div>
+    <button class="stockage" id="stockage" title="Voir ce qui prend de la place"></button>
   </aside>
   <main id="principal" tabindex="-1">
     <div id="barre"></div>
@@ -66,6 +66,8 @@
 <script src="js/local.js"></script>
 <script src="js/stock.js"></script>
 <script src="js/apercu.js"></script>
+<script src="js/envois.js"></script>
+<script src="js/vignettes.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

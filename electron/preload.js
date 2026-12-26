@@ -6,6 +6,6 @@ contextBridge.exposeInMainWorld('cpgeBureau', {
   theme: t => ipcRenderer.send('cpge:theme', t),
   exportOu: appel('export-ou'), ecrireOuvrir: appel('ecrire-ouvrir'), ecrire: appel('ecrire'), ecrireFermer: appel('ecrire-fermer'),
   ouvrirCopie: appel('ouvrir-copie'), lireCopie: appel('lire-copie'), copieEnvoyee: appel('copie-envoyee'), copiesModifiees: appel('copies-modifiees'), oublierCopies: appel('oublier-copies'),
-  version: appel('version'), installerMaj: appel('installer-maj'), surMaj: f => ipcRenderer.on('cpge:maj', (e, v) => f(v)),
+  version: appel('version'), ouvrirDrive: appel('ouvrir-drive'), installerMaj: appel('installer-maj'), surMaj: f => ipcRenderer.on('cpge:maj', (e, v) => f(v)),
   surCopie: f => ipcRenderer.on('cpge:copie', (e, id) => f(id)),
 });

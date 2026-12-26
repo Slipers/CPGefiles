@@ -2,8 +2,16 @@
    Le tri entre propriétaire et autres comptes est fait par le serveur. */
 (function () {
   const RANGE = 'cpge-compte';
+  // Sur le site, la session reste dans l'onglet et disparaît avec lui, sauf « Rester connecté »
+  const essai = f => { try { return f(); } catch (e) { return null; } };
+  let durable = !CF.SITE || !!essai(() => localStorage.getItem(RANGE));
+  const rangement = {
+    getItem: k => essai(() => (durable ? localStorage : sessionStorage).getItem(k)),
+    setItem: (k, v) => { essai(() => (durable ? localStorage : sessionStorage).setItem(k, v)); },
+    removeItem: k => { essai(() => localStorage.removeItem(k)); essai(() => sessionStorage.removeItem(k)); },
+  };
   let sb = null, jeton = null, fin = 0, enCours = null;
-  const client = () => sb || (sb = window.supabase.createClient(CF.SUPABASE_URL, CF.SUPABASE_CLE, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: RANGE } }));
+  const client = () => sb || (sb = window.supabase.createClient(CF.SUPABASE_URL, CF.SUPABASE_CLE, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: RANGE, storage: rangement } }));
 
   class Erreur extends Error { constructor(code, message) { super(message); this.code = code; } }
   CF.Erreur = Erreur;
@@ -43,14 +51,15 @@
   CF.compte = {
     // Une seule demande à la fois, réutilisée tant que l'accès est valable
     jeton: neuf => (!neuf && jeton && Date.now() < fin) ? Promise.resolve(jeton) : (enCours = enCours || demander().finally(() => { enCours = null; })),
-    memorise: () => { try { return !!localStorage.getItem(RANGE); } catch (e) { return false; } },
-    async connecter(mail, mdp) {
+    memorise: () => !!rangement.getItem(RANGE),
+    async connecter(mail, mdp, rester = true) {
+      if (CF.SITE) { rangement.removeItem(RANGE); durable = rester; }
       let r; try { r = await client().auth.signInWithPassword({ email: mail.trim().toLowerCase(), password: mdp }); } catch (e) { throw traduire(e); }
       if (r.error) throw traduire(r.error);
     },
     async oublie(mail) { const r = await client().auth.resetPasswordForEmail(mail.trim().toLowerCase(), { redirectTo: CF.PAGE_COMPTE }); if (r.error) throw traduire(r.error); },
     // Seulement cet appareil : les sessions de LaTeX Home Edition restent ouvertes
-    async deconnecter() { jeton = null; fin = 0; try { await client().auth.signOut({ scope: 'local' }); } catch (e) { /* hors ligne */ } try { localStorage.removeItem(RANGE); } catch (e) { /* indisponible */ } },
+    async deconnecter() { jeton = null; fin = 0; try { await client().auth.signOut({ scope: 'local' }); } catch (e) { /* hors ligne */ } rangement.removeItem(RANGE); },
     traduire,
   };
 })();

@@ -64,7 +64,7 @@ print(dichotomie(lambda x: x**2 - 2, 0, 2))   # 1.41421...`;
     return esc(code).replace(/(&quot;&quot;&quot;[\s\S]*?&quot;&quot;&quot;|#.*$)|\b(def|if|else|elif|return|while|for|in|and|or|not|lambda|import|from|print|len)\b|\b(\d+(?:\.\d+)?(?:e-?\d+)?)\b/gm, (t, c, k, d) => c ? `<i>${t}</i>` : k ? `<b>${t}</b>` : `<u>${t}</u>`);
   }
   const code = t => `<pre class="code">${colorer(t)}</pre>`;
-  const vide = x => `<div class="sans-apercu">${CF.fichier(x.nom)}<h2>Pas d'aperçu pour ce type de fichier</h2><p>${CF.OUVRABLES.includes(CF.ext(x.nom)) ? 'Utilise le bouton « Ouvrir » en haut.' : 'Exporte-le pour l\'ouvrir avec le logiciel adapté.'}</p></div>`;
+  const vide = x => `<div class="sans-apercu">${CF.fichier(x.nom)}<h2>Pas d'aperçu pour ce type de fichier</h2><p>${!CF.SITE && CF.OUVRABLES.includes(CF.ext(x.nom)) ? 'Utilise le bouton « Ouvrir » en haut.' : 'Exporte-le pour l\'ouvrir avec le logiciel adapté.'}</p></div>`;
   const TEXTES = ['txt', 'md', 'py', 'csv', 'tex', 'json', 'c', 'h', 'sql', 'ipynb'], IMAGES = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'];
 
   let url = null;
@@ -76,7 +76,7 @@ print(dichotomie(lambda x: x**2 - 2, 0, 2))   # 1.41421...`;
     const e = CF.ext(x.nom);
     if (f || !CF.MODE_DEMO) {
       if (!f) return vide(x);
-      if (e === 'pdf') { url = URL.createObjectURL(new Blob([f], { type: 'application/pdf' })); return `<iframe title="${esc(x.nom)}" src="${url}#navpanes=0&view=FitH"></iframe>`; }
+      if (e === 'pdf') { url = URL.createObjectURL(new Blob([f], { type: 'application/pdf' })); if (CF.SANS_PDF) return `<div class="sans-apercu">${CF.fichier(x.nom)}<h2>${esc(x.nom)}</h2><a class="btn plein" href="${url}" target="_blank">Ouvrir le PDF</a></div>`; return `<iframe title="${esc(x.nom)}" src="${url}#navpanes=0&view=FitH"></iframe>`; }
       if (IMAGES.includes(e)) { url = URL.createObjectURL(e === 'svg' ? new Blob([f], { type: 'image/svg+xml' }) : f); return `<img class="photo" alt="${esc(x.nom)}" src="${url}">`; }
       if (TEXTES.includes(e) && x.taille < 2e6) { const t = await f.text(); return e === 'py' ? code(t) : `<pre class="code">${esc(t)}</pre>`; }
       return vide(x);

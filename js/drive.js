@@ -2,7 +2,7 @@
 (function () {
   const API = 'https://www.googleapis.com/drive/v3/', ENVOI = 'https://www.googleapis.com/upload/drive/v3/';
   const DOSSIER = 'application/vnd.google-apps.folder';
-  const CHAMPS = 'id,name,mimeType,parents,size,modifiedTime,starred,trashed,explicitlyTrashed,appProperties,md5Checksum';
+  const CHAMPS = 'id,name,mimeType,parents,size,modifiedTime,starred,trashed,explicitlyTrashed,appProperties,md5Checksum,createdTime,description,shared';
   const pause = ms => new Promise(r => setTimeout(r, ms));
   const LIMITE = /rateLimitExceeded|userRateLimitExceeded|backendError/;
 
@@ -80,5 +80,12 @@
     async supprimer(id) { try { await appel(API + 'files/' + id, { methode: 'DELETE' }); } catch (e) { if (e.statut !== 404) throw e; } },
     telecharger: (id, signal) => appel(adr(API, 'files/' + id, { alt: 'media' }), { signal }),
     envoyer,
+    copier: async (de, id, name, parent) => un(await appel(adr(API, 'files/' + de + '/copy', { fields: CHAMPS }), { methode: 'POST', corps: { id, name, parents: [parent] } })),
+    versions: async id => (await un(await appel(adr(API, 'files/' + id + '/revisions', { pageSize: 200, fields: 'revisions(id,modifiedTime,size)' })))).revisions || [],
+    telechargerVersion: (id, v) => appel(adr(API, 'files/' + id + '/revisions/' + v, { alt: 'media' })),
+    // Lien de lecture : toute personne qui l'a peut voir le fichier, sans se connecter
+    partager: id => appel(adr(API, 'files/' + id + '/permissions', { fields: 'id' }), { methode: 'POST', corps: { role: 'reader', type: 'anyone' } }),
+    async neplusPartager(id) { try { await appel(API + 'files/' + id + '/permissions/anyoneWithLink', { methode: 'DELETE' }); } catch (e) { if (e.statut !== 404) throw e; } },
+    lien: (id, dossier) => 'https://drive.google.com/' + (dossier ? 'drive/folders/' + id : 'file/d/' + id + '/view'),
   };
 })();

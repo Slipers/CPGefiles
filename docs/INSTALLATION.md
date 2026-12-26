@@ -59,6 +59,16 @@ npm start
 
 Connecte-toi avec ton compte LaTeX Home Edition. Un dossier « CPGefiles » apparaît dans ton Drive, avec un dossier par matière.
 
+## 6. Mettre le site en ligne
+
+Le site est assemblé et envoyé sur la branche `site` par :
+
+```bash
+node scripts/site.mjs --publier
+```
+
+La première fois, sur GitHub : **Settings → Pages → Source : Deploy from a branch**, branche `site`, dossier `/ (root)`, puis **Save**. Il s'ouvre ensuite sur `https://slipers.github.io/CPGefiles/`.
+
 ## À savoir
 
 - L'application ne voit que les fichiers qu'elle a créés. Un fichier ajouté sur drive.google.com n'apparaît pas : importe-le depuis CPGefiles.

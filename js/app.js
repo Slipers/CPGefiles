@@ -8,8 +8,9 @@
   const etat = { vue: 'dossier', dossier: 'racine', q: '', filtre: '', choix: new Set(), ancre: null, affichage: memo('affichage') || 'liste', tri: 'nom', sens: 1 };
   const VUES = {
     dossier: ['Mes fichiers', 'dossier'], recents: ['Récents', 'recent'], favoris: ['Favoris', 'etoile'],
-    horsligne: ['Hors ligne', 'horsligne'], corbeille: ['Corbeille', 'corbeille'],
+    horsligne: ['Hors ligne', 'horsligne'], corbeille: ['Corbeille', 'corbeille'], lourds: ['Espace utilisé', ''],
   };
+  const vraies = () => memo('vignettes') !== 'non';
 
   /* ---------- Formats ---------- */
   const taille = o => { if (!o) return '0 o'; const u = ['o', 'Ko', 'Mo', 'Go', 'To'], i = Math.min(4, Math.floor(Math.log10(o) / 3)); const v = o / 1000 ** i; return v.toLocaleString('fr-FR', { maximumFractionDigits: v < 10 && i ? 1 : 0 }) + ' ' + u[i]; };
@@ -25,15 +26,17 @@
 
   /* ---------- Liste affichée ---------- */
   function elements() {
-    if (etat.q) return stock.chercher(etat.q).filter(x => !etat.filtre || (!x.dossier && type(x.nom)[0] === etat.filtre));
+    if (etat.q) return stock.chercher(etat.q).filter(x => (!etat.filtre || (!x.dossier && type(x.nom)[0] === etat.filtre)) && (!etat.ou || stock.estDans(x.id, etat.ou)) && (!etat.age || Date.now() - x.date < etat.age * 864e5));
     return etat.vue === 'dossier' ? stock.enfants(etat.dossier) : stock[etat.vue]();
   }
   function trier(l) {
-    if (etat.vue === 'recents' && !etat.q) return l;
+    if (/recents|lourds/.test(etat.vue) && !etat.q) return l;
     const c = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' });
-    const val = { nom: (a, b) => (a.ordre !== undefined && b.ordre !== undefined && etat.sens > 0 ? a.ordre - b.ordre : c.compare(a.nom, b.nom)), date: (a, b) => a.date - b.date, taille: (a, b) => a.taille - b.taille }[etat.tri];
+    const val = { nom: (a, b) => (etat.sens > 0 && rang(a) - rang(b)) || c.compare(a.nom, b.nom), date: (a, b) => a.date - b.date, taille: (a, b) => a.taille - b.taille }[etat.tri];
     return l.slice().sort((a, b) => (b.dossier - a.dossier) || etat.sens * val(a, b) || c.compare(a.nom, b.nom));
   }
+  const rang = x => x.ordre ?? 1e6;
+  const matieres = () => stock.enfants('racine').filter(x => x.dossier).sort((a, b) => rang(a) - rang(b) || a.nom.localeCompare(b.nom, 'fr'));
   const icoDe = x => x.dossier ? dossier(x.couleur, x.signe) : fichier(x.nom);
   const ou = x => { const c = stock.chemin(x.id).slice(0, -1); return c.length ? c.map(y => y.nom).join(' / ') : 'Mes fichiers'; };
 
@@ -55,16 +58,18 @@
     } else if (!vus.length) h = rienIci();
     else h = corps(vus, ouVu);
     $('#contenu').innerHTML = h;
-    peindreChoix();
+    peindreChoix(); CF.vignettes.suivre($$('#contenu [data-vig]'));
   }
   const boutonPlus = x => `<button class="ico plus" data-plus="${x.id}" aria-label="Actions pour ${esc(x.nom)}">${icone('points')}</button>`;
-  const marques = x => (x.favori ? `<span class="m fav" title="Favori">${icone('etoile', 15)}</span>` : '') + (x.horsligne ? `<span class="m" title="Disponible hors ligne">${icone('horsligne', 15)}</span>` : '');
+  const marques = x => (x.favori ? `<span class="m fav" title="Favori">${icone('etoile', 15)}</span>` : '') + (x.horsligne ? `<span class="m" title="Disponible hors ligne">${icone('horsligne', 15)}</span>` : '') + (x.partage ? `<span class="m" title="Partagé par lien">${icone('lien', 15)}</span>` : '');
   function vignette(x) {
     const e = type(x.nom)[0], c = type(x.nom)[1];
+    const vraie = vraies() && CF.vignettes.html(x), m = vraies() ? CF.vignettes.marque(x) : '';
+    if (vraie) return vraie;
     if (x.dossier) return `<span class="vig vd">${dossier(x.couleur, x.signe)}</span>`;
-    if (e === 'PY') return `<span class="vig vc"><i style="width:44%"></i><i style="width:62%;margin-left:10%"></i><i style="width:36%;margin-left:10%"></i><i style="width:52%;margin-left:20%"></i><i style="width:30%"></i>${fichier(x.nom)}</span>`;
-    if (['PDF', 'LHE', 'DOC', 'TXT', 'TEX'].includes(e)) return `<span class="vig vp"><span class="mini" style="--c:${c}"><em>${esc(nomSimple(x.nom))}</em><i></i><i></i><i style="width:60%"></i><i class="fx"></i><i></i><i style="width:78%"></i></span>${fichier(x.nom)}</span>`;
-    return `<span class="vig vf">${fichier(x.nom)}</span>`;
+    if (e === 'PY') return `<span class="vig vc"${m}><i style="width:44%"></i><i style="width:62%;margin-left:10%"></i><i style="width:36%;margin-left:10%"></i><i style="width:52%;margin-left:20%"></i><i style="width:30%"></i>${fichier(x.nom)}</span>`;
+    if (['PDF', 'LHE', 'DOC', 'TXT', 'TEX'].includes(e)) return `<span class="vig vp"${m}><span class="mini" style="--c:${c}"><em>${esc(nomSimple(x.nom))}</em><i></i><i></i><i style="width:60%"></i><i class="fx"></i><i></i><i style="width:78%"></i></span>${fichier(x.nom)}</span>`;
+    return `<span class="vig vf"${m}>${fichier(x.nom)}</span>`;
   }
   function corps(l, avecOu) {
     if (etat.affichage === 'grille') return `<div class="grille">${l.map(x => `<div class="tuile el" tabindex="0" role="button" data-id="${x.id}" draggable="true">${vignette(x)}<div class="t-bas"><b title="${esc(x.nom)}">${esc(x.nom)}</b>${boutonPlus(x)}<small>${x.dossier ? pl(stock.compte(x.id), 'fichier') : quand(x.date)} ${marques(x)}</small></div></div>`).join('')}</div>`;
@@ -74,12 +79,12 @@
   }
   function rienIci() {
     const t = etat.q ? ['recherche', 'Aucun résultat', `Rien ne correspond à « ${esc(etat.q)} »${etat.filtre ? ' avec ce filtre' : ''}.`]
-      : { dossier: ['importer', 'Ce dossier est vide', 'Glisse tes fichiers ici, ou utilise le bouton « Nouveau ».'], favoris: ['etoile', 'Aucun favori', 'Marque d\'une étoile ce que tu ouvres souvent.'], horsligne: ['horsligne', 'Rien hors ligne', 'Garde un fichier hors ligne pour le lire sans internet.'], corbeille: ['corbeille', 'La corbeille est vide', 'Les éléments supprimés arrivent ici. Google Drive les efface au bout de 30 jours.'], recents: ['recent', 'Rien de récent', ''] }[etat.vue];
+      : { dossier: ['importer', 'Ce dossier est vide', 'Glisse tes fichiers ici, ou utilise le bouton « Nouveau ».'], favoris: ['etoile', 'Aucun favori', 'Marque d\'une étoile ce que tu ouvres souvent.'], horsligne: ['horsligne', 'Rien hors ligne', 'Garde un fichier hors ligne pour le lire sans internet.'], corbeille: ['corbeille', 'La corbeille est vide', 'Les éléments supprimés arrivent ici. Google Drive les efface au bout de 30 jours.'], recents: ['recent', 'Rien de récent', ''], lourds: ['dossier', 'Aucun fichier', ''] }[etat.vue];
     return `<div class="vide"><span>${icone(t[0], 40)}</span><h2>${t[1]}</h2><p>${t[2]}</p></div>`;
   }
   function rendreCote() {
-    $('#nav').innerHTML = Object.entries(VUES).map(([k, [n, i]]) => `<button data-vue="${k}"${!etat.q && etat.vue === k && (k !== 'dossier' || etat.dossier === 'racine') ? ' aria-current="page"' : ''}>${icone(i)}<span>${n}</span></button>`).join('')
-      + `<h3>Matières</h3>` + stock.enfants('racine').filter(x => x.dossier).sort((a, b) => (a.ordre ?? 99) - (b.ordre ?? 99)).map(x => `<button data-aller="${x.id}"${!etat.q && etat.vue === 'dossier' && stock.estDans(etat.dossier, x.id) ? ' aria-current="page"' : ''}>${dossier(x.couleur, x.signe)}<span>${esc(x.nom)}</span></button>`).join('');
+    $('#nav').innerHTML = Object.entries(VUES).filter(v => v[1][1]).map(([k, [n, i]]) => `<button data-vue="${k}"${!etat.q && etat.vue === k && (k !== 'dossier' || etat.dossier === 'racine') ? ' aria-current="page"' : ''}>${icone(i)}<span>${n}</span></button>`).join('')
+      + `<h3>Matières</h3>` + matieres().map(x => `<button data-aller="${x.id}"${!etat.q && etat.vue === 'dossier' && stock.estDans(etat.dossier, x.id) ? ' aria-current="page"' : ''}>${dossier(x.couleur, x.signe)}<span>${esc(x.nom)}</span></button>`).join('');
     const e = stock.espace(), p = Math.min(100, e.utilise / e.total * 100), plein = e.utilise >= e.total;
     const note = plein ? 'Espace plein : import bloqué' : e.corbeille ? `dont ${taille(e.corbeille)} dans la corbeille` : stock.lecture ? 'Hors connexion : consultation seule' : CF.MODE_DEMO ? 'Démo, fichiers d\'exemple' : `reste ${taille(e.total - e.utilise)}`;
     $('#stockage').className = 'stockage' + (plein ? ' plein' : p >= 90 ? ' presque' : '');
@@ -100,17 +105,18 @@
         : (un ? b('ouvrir', 'oeil', 'Ouvrir') : '') + b('exporter', 'exporter', 'Exporter') + b('deplacer', 'deplacer', 'Déplacer') + (un ? b('renommer', 'crayon', 'Renommer') : '') + b('jeter', 'corbeille', 'Supprimer');
     } else {
       if (etat.vue === 'corbeille' && !etat.q && vus.length) d += `<button class="btn" data-act="vider">Vider la corbeille</button>`;
-      if (!(etat.vue === 'dossier' && etat.dossier === 'racine' && !etat.q)) d += `<div class="bascule" role="group" aria-label="Affichage"><button data-aff="liste" aria-pressed="${etat.affichage === 'liste'}" aria-label="Liste" title="Liste">${icone('liste', 18)}</button><button data-aff="grille" aria-pressed="${etat.affichage === 'grille'}" aria-label="Grille" title="Grille">${icone('grille', 18)}</button></div>`;
+      if (!(etat.vue === 'dossier' && etat.dossier === 'racine' && !etat.q)) d += (/recents|lourds/.test(etat.vue) && !etat.q ? '' : `<button class="ico" id="trier" aria-label="Trier" title="Trier">${icone('tri', 18)}</button>`) + `<div class="bascule" role="group" aria-label="Affichage"><button data-aff="liste" aria-pressed="${etat.affichage === 'liste'}" aria-label="Liste" title="Liste">${icone('liste', 18)}</button><button data-aff="grille" aria-pressed="${etat.affichage === 'grille'}" aria-label="Grille" title="Grille">${icone('grille', 18)}</button></div>`;
     }
-    const filtres = etat.q ? `<div class="filtres">${[['', 'Tout'], ['PDF', 'PDF'], ['LHE', 'LaTeX'], ['IMG', 'Images'], ['PY', 'Python'], ['XLS', 'Tableurs']].map(([k, t]) => `<button data-filtre="${k}" aria-pressed="${etat.filtre === k}">${t}</button>`).join('')}</div>` : '';
+    const filtres = etat.q ? `<div class="filtres">${[['', 'Tout'], ['PDF', 'PDF'], ['LHE', 'LaTeX'], ['IMG', 'Images'], ['PY', 'Python'], ['XLS', 'Tableurs']].map(([k, t]) => `<button data-filtre="${k}" aria-pressed="${etat.filtre === k}">${t}</button>`).join('')}<select id="f-ou" aria-label="Matière"><option value="">Toutes les matières</option>${matieres().map(m => `<option value="${m.id}"${etat.ou === m.id ? ' selected' : ''}>${esc(m.nom)}</option>`).join('')}</select><select id="f-age" aria-label="Date">${[['', 'N\'importe quand'], [1, 'Depuis hier'], [7, '7 derniers jours'], [30, '30 derniers jours'], [365, '12 derniers mois']].map(([v, t]) => `<option value="${v}"${String(etat.age || '') === String(v) ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` : '';
     $('#barre').innerHTML = `<div class="b1">${g}<div class="b-act">${d}</div></div>${filtres}`;
   }
   function peindreChoix() { $$('.el').forEach(e => { const s = etat.choix.has(e.dataset.id); e.classList.toggle('choisi', s); e.setAttribute('aria-pressed', s); }); }
   function choisir(ids, ancre) { etat.choix = new Set(ids); if (ancre !== undefined) etat.ancre = ancre; peindreChoix(); rendreBarre(trier(elements())); }
 
   /* ---------- Navigation ---------- */
-  function aller(id) { Object.assign(etat, { vue: 'dossier', dossier: id, q: '', filtre: '' }); $('#q').value = ''; etat.choix.clear(); fermerCote(); rendre(); $('#contenu').scrollTop = 0; }
-  function vue(v) { if (v === 'dossier') return aller('racine'); Object.assign(etat, { vue: v, q: '', filtre: '' }); $('#q').value = ''; etat.choix.clear(); fermerCote(); rendre(); $('#contenu').scrollTop = 0; }
+  function aller(id) { Object.assign(etat, { vue: 'dossier', dossier: id, q: '', filtre: '', ou: '', age: 0 }); $('#q').value = ''; etat.choix.clear(); fermerCote(); rendre(); entree(); }
+  function vue(v) { if (v === 'dossier') return aller('racine'); Object.assign(etat, { vue: v, q: '', filtre: '', ou: '', age: 0 }); $('#q').value = ''; etat.choix.clear(); fermerCote(); rendre(); entree(); }
+  let te; const entree = () => { const z = $('#contenu'); z.scrollTop = 0; z.classList.remove('entre'); void z.offsetWidth; z.classList.add('entre'); clearTimeout(te); te = setTimeout(() => z.classList.remove('entre'), 650); };
   const fermerCote = () => { document.body.classList.remove('cote-ouvert'); $('#voile').hidden = true; };
   function ouvrir(id) {
     const x = stock.get(id);
@@ -119,27 +125,31 @@
   }
 
   /* ---------- Aperçu ---------- */
-  let vu = null, suite = [], avant = null;
-  async function apercu(id) {
+  let vu = null, suite = [], avant = null, sortie = 0, point = null;
+  addEventListener('pointerdown', e => { point = [e.clientX, e.clientY]; }, true);
+  addEventListener('keydown', () => { point = null; }, true);
+  async function apercu(id, sens) {
+    clearTimeout(sortie); $('#apercu').classList.remove('sort');
     if (!vu) { avant = document.activeElement; suite = (etat.ordre || []).filter(i => !stock.get(i).dossier); if (!suite.includes(id)) suite = stock.recents().map(x => x.id); }
     vu = id;
+    const [ox, oy] = point || [innerWidth / 2, innerHeight / 2]; $('#apercu').style.setProperty('--ox', ox + 'px'); $('#apercu').style.setProperty('--oy', Math.max(0, oy - 60) + 'px');
     const x = stock.get(id), i = suite.indexOf(id), z = $('#apercu');
     CF.liberer();
     const ouvrable = CF.OUVRABLES.includes(ext(x.nom)) && (bureau || CF.MODE_DEMO), charge = !CF.MODE_DEMO || x.fichier;
     z.innerHTML = `<header>${fichier(x.nom)}<div class="a-nom"><b>${esc(x.nom)}</b><small>${esc(ou(x))} · ${taille(x.taille)} · ${quand(x.date)}</small></div>
       <div class="a-act">${ouvrable ? `<button class="btn plein" data-act="logiciel">${icone('lhe', 18)}<span>${ext(x.nom) === 'lhe' ? 'Ouvrir dans LaTeX Home Edition' : 'Ouvrir'}</span></button>` : ''}
-      <button class="ico" data-act="favori" aria-label="Favori" title="Favori" aria-pressed="${x.favori}">${icone('etoile')}</button><button class="ico" data-act="exporter" aria-label="Exporter" title="Exporter">${icone('exporter')}</button><button class="ico" data-act="fermer" aria-label="Fermer" title="Fermer (Échap)">${icone('fermer')}</button></div></header>
-      <div class="a-corps"><p class="a-info">Chargement…</p></div>${i > 0 ? `<button class="ico a-prec" data-saut="${suite[i - 1]}" aria-label="Fichier précédent">${icone('gauche')}</button>` : ''}${i < suite.length - 1 ? `<button class="ico a-suiv" data-saut="${suite[i + 1]}" aria-label="Fichier suivant">${icone('chevron')}</button>` : ''}`;
+      <button class="ico" data-act="favori" aria-label="Favori" title="Favori" aria-pressed="${x.favori}">${icone('etoile')}</button><button class="ico" data-act="infos" aria-label="Informations" title="Informations">${icone('info')}</button><button class="ico" data-act="exporter" aria-label="Exporter" title="Exporter">${icone('exporter')}</button><button class="ico" data-act="fermer" aria-label="Fermer" title="Fermer (Échap)">${icone('fermer')}</button></div></header>
+      <div class="a-corps${sens ? sens > 0 ? ' vers-droite' : ' vers-gauche' : ' zoom'}"><div class="squelette" role="status" aria-label="Chargement">${'<i></i>'.repeat(9)}</div></div>${i > 0 ? `<button class="ico a-prec" data-saut="${suite[i - 1]}" aria-label="Fichier précédent">${icone('gauche')}</button>` : ''}${i < suite.length - 1 ? `<button class="ico a-suiv" data-saut="${suite[i + 1]}" aria-label="Fichier suivant">${icone('chevron')}</button>` : ''}`;
     z.hidden = false;
     $('#apercu [data-act=fermer]').focus();
     let h;
     try { h = await CF.corpsApercu(x, charge && CF.affichable(x) ? await stock.contenu(x) : null); } catch (e) { h = `<p class="a-info">${esc(CF.compte.traduire(e).message)}</p>`; }
     if (vu === id) $('#apercu .a-corps').innerHTML = h;
   }
-  function fermerApercu() { vu = null; $('#apercu').hidden = true; $('#apercu').innerHTML = ''; CF.liberer(); if (avant && avant.isConnected) avant.focus(); }
+  function fermerApercu() { const z = $('#apercu'); vu = null; z.classList.add('sort'); clearTimeout(sortie); sortie = setTimeout(() => { z.hidden = true; z.innerHTML = ''; z.classList.remove('sort'); CF.liberer(); }, 170); if (avant && avant.isConnected) avant.focus(); }
   $('#apercu').addEventListener('click', e => {
     const s = e.target.closest('[data-saut]'), a = e.target.closest('[data-act]');
-    if (s) return apercu(s.dataset.saut);
+    if (s) return apercu(s.dataset.saut, s.classList.contains('a-suiv') ? 1 : -1);
     if (!a) { if (e.target.classList.contains('a-corps')) fermerApercu(); return; }
     if (a.dataset.act === 'fermer') return fermerApercu();
     if (a.dataset.act === 'logiciel') return dansLogiciel(vu);
@@ -150,7 +160,7 @@
   /* ---------- Actions ---------- */
   async function agir(act, ids) {
     const l = ids.map(stock.get), x = l[0];
-    if (stock.lecture && !/^(aucun|ouvrir|exporter)$/.test(act)) return toast('Hors connexion : tu peux seulement consulter tes fichiers.');
+    if (stock.lecture && !/^(aucun|ouvrir|exporter|drive|infos)$/.test(act)) return toast('Hors connexion : tu peux seulement consulter tes fichiers.');
     if (act === 'aucun') return choisir([]);
     if (act === 'vider') { ids = stock.corbeille().map(y => y.id); act = 'effacer'; }
     if (act === 'ouvrir') return ouvrir(ids[0]);
@@ -162,7 +172,14 @@
       return;
     }
     if (act === 'exporter') return exporter(l);
-    if (act === 'jeter') { stock.jeter(ids); etat.choix.clear(); rendre(); return toast(ids.length > 1 ? `${ids.length} éléments mis à la corbeille` : `« ${x.nom} » mis à la corbeille`, () => { stock.restaurer(ids); rendre(); }); }
+    if (act === 'copie') return copier(ids, x.parent);
+    if (act === 'copier' || act === 'couper') { presse = { ids, coupe: act === 'couper' }; return toast(`${pl(ids.length, 'élément')} ${act === 'couper' ? 'à déplacer' : ids.length > 1 ? 'copiés' : 'copié'} : ouvre un dossier, puis Ctrl + V`); }
+    if (act === 'drive') { const u = CF.drive.lien(x.id, x.dossier); if (CF.MODE_DEMO) return toast('En mode démo, rien n\'est sur Google Drive.'); return bureau ? bureau.ouvrirDrive(u) : void open(u, '_blank', 'noopener'); }
+    if (act === 'partager') return partager(x);
+    if (act === 'versions') return versions(x);
+    if (act === 'infos') return infos(x);
+    if (act === 'personnaliser') { const v = await apparence(x); if (v) { stock.personnaliser(x.id, v); rendre(); } return; }
+    if (act === 'jeter') { stock.jeter(ids); etat.choix.clear(); if (etat.vue === 'dossier' && ids.some(i => stock.estDans(etat.dossier, i))) aller(x.parent); else rendre(); return toast(ids.length > 1 ? `${ids.length} éléments mis à la corbeille` : `« ${x.nom} » mis à la corbeille`, () => { stock.restaurer(ids); rendre(); }); }
     if (act === 'restaurer') { stock.restaurer(ids); etat.choix.clear(); rendre(); return toast(pl(ids.length, 'élément restauré', 'éléments restaurés')); }
     if (act === 'effacer') {
       if (await dialogue({ titre: 'Effacer définitivement ?', texte: `${pl(ids.length, 'élément sera effacé', 'éléments seront effacés')}. Cette action est irréversible.`, ok: 'Effacer', danger: true })) { stock.effacer(ids); etat.choix.clear(); rendre(); toast('Effacé définitivement'); }
@@ -185,6 +202,61 @@
     if (!faits.length) return toast('Déjà à cet endroit.');
     toast(`${pl(faits.length, 'élément déplacé', 'éléments déplacés')} vers « ${vers === 'racine' ? 'Mes fichiers' : stock.get(vers).nom} »`, () => { origine.filter(o => faits.includes(o[0])).forEach(([id, p]) => stock.deplacer([id], p)); rendre(); });
   }
+  /* Copier, couper, coller */
+  let presse = null;
+  async function copier(ids, vers) {
+    const poids = i => { const y = stock.get(i); return y.dossier ? stock.enfants(i).reduce((s, z) => s + poids(z.id), 0) : y.taille; };
+    if (!await tient(ids.reduce((s, i) => s + poids(i), 0), 'Cette copie')) return;
+    try { const n = await stock.copier(ids, vers); rendre(); choisir(n.filter(i => etat.ordre.includes(i)), n[0]); toast(ids.length > 1 ? `${ids.length} copies créées` : 'Copie créée', () => { stock.jeter(n); rendre(); }); } catch (e) { toast(CF.compte.traduire(e).message); }
+  }
+  function coller() {
+    if (!presse || etat.q || etat.vue !== 'dossier') return;
+    if (stock.lecture) return toast('Hors connexion : tu peux seulement consulter tes fichiers.');
+    const ids = presse.ids.filter(i => stock.get(i) && !stock.chemin(i).some(y => y.corbeille)), coupe = presse.coupe;
+    if (!ids.length) { presse = null; return toast('Ces éléments n\'existent plus.'); }
+    if (coupe) { presse = null; return deplacer(ids, etat.dossier); }
+    return copier(ids, etat.dossier);
+  }
+  function ecrirePresse(t) { const z = document.createElement('textarea'); z.value = t; (dlg.open ? dlg : document.body).append(z); z.select(); const ok = document.execCommand('copy'); z.remove(); return ok; }
+
+  /* Partage par lien, informations, anciennes versions */
+  async function partager(x) {
+    if (CF.MODE_DEMO) return toast('En mode démo, le partage n\'est pas disponible.');
+    const quoi = x.dossier ? 'ce dossier et tout son contenu' : 'ce fichier', u = CF.drive.lien(x.id, x.dossier);
+    try {
+      if (!x.partage) {
+        if (!await dialogue({ titre: `Partager « ${x.nom} » ?`, texte: `Toute personne qui a le lien pourra voir et télécharger ${quoi}, sans se connecter. Tu peux arrêter le partage à tout moment.`, ok: 'Créer le lien' })) return;
+        await stock.partager(x.id, true); rendre();
+      }
+      const v = await dialogue({ titre: 'Partagé par lien', texte: `Toute personne qui a ce lien peut voir ${quoi}.`, html: `<input class="lien-p" readonly value="${esc(u)}" aria-label="Lien"><button type="button" class="lien">Arrêter le partage</button>`, ok: 'Copier le lien', brut: true, apres() { dlg.querySelector('button.lien').onclick = () => dlg.close('stop'); } });
+      if (v === 'ok') toast(ecrirePresse(u) ? 'Lien copié' : 'Copie impossible : sélectionne le lien à la main.');
+      if (v === 'stop') { await stock.partager(x.id, false); rendre(); toast('Le lien ne fonctionne plus'); }
+    } catch (e) { toast(CF.compte.traduire(e).message); }
+  }
+  async function infos(x) {
+    const poids = i => { const y = stock.get(i); return y.dossier ? stock.enfants(i).reduce((s, z) => s + poids(z.id), 0) : y.taille; };
+    const l = [['Type', x.dossier ? 'Dossier' : type(x.nom)[0] === '···' ? 'Fichier' : 'Fichier ' + (ext(x.nom) || '').toUpperCase()], ['Emplacement', ou(x)], ['Taille', taille(poids(x.id))], x.dossier && ['Contenu', pl(stock.compte(x.id), 'fichier')], x.ajoute && ['Ajouté', quand(x.ajoute)], ['Modifié', quand(x.date)], ['Partage', x.partage ? 'Par lien' : 'Privé'], ['Hors ligne', x.horsligne ? 'Oui' : 'Non']].filter(Boolean);
+    const v = await dialogue({ titre: x.nom, ok: 'Enregistrer', html: `<dl class="infos">${l.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl><label class="note-l" for="dlg-note">Note</label><textarea id="dlg-note" maxlength="2000" rows="3" placeholder="À revoir avant le DS…">${esc(x.note || '')}</textarea>`, valeur: () => ({ note: $('#dlg-note').value.trim() }) });
+    if (v && v.note !== (x.note || '')) { if (stock.lecture) return toast('Hors connexion : la note n\'a pas été enregistrée.'); stock.noter(x.id, v.note); toast('Note enregistrée'); }
+  }
+  async function versions(x) {
+    if (CF.MODE_DEMO) return toast('En mode démo, il n\'y a pas d\'anciennes versions.');
+    let l; toast('Recherche des versions…');
+    try { l = (await stock.versions(x.id)).reverse(); } catch (e) { return toast(CF.compte.traduire(e).message); }
+    $('#toast').hidden = true;
+    let choix = null;
+    const v = await dialogue({ titre: `Versions de « ${x.nom} »`, texte: l.length > 1 ? 'Google Drive garde les anciennes versions environ 30 jours.' : 'Il n\'y a qu\'une seule version de ce fichier.', brut: true, seul: true, ok: 'Fermer',
+      html: `<div class="versions">${l.map((r, i) => `<div><span><b>${i ? quand(Date.parse(r.modifiedTime)) : 'Version actuelle'}</b><small>${i ? '' : quand(Date.parse(r.modifiedTime)) + ' · '}${taille(Number(r.size) || 0)}</small></span><button type="button" class="ico" data-v="${i}" data-fait="exporter" title="Exporter" aria-label="Exporter cette version">${icone('exporter', 18)}</button>${i ? `<button type="button" class="btn" data-v="${i}" data-fait="remettre">Remettre</button>` : ''}</div>`).join('')}</div>`,
+      apres() { dlg.querySelector('.versions').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { choix = [b.dataset.fait, l[b.dataset.v]]; dlg.close('choix'); } }; } });
+    if (v !== 'choix') return;
+    try {
+      const [fait, r] = choix; toast('Téléchargement de la version…'); const b = await stock.contenuVersion(x.id, r.id);
+      if (fait === 'exporter') return exporter([Object.assign({}, x, { fichier: b })]);
+      if (!await tient(Math.max(0, b.size - x.taille), 'Cette version')) return;
+      await stock.nouvelleVersion(x.id, b); rendre(); toast('Ancienne version remise en place. La plus récente reste dans la liste des versions.');
+    } catch (e) { toast(CF.compte.traduire(e).message); }
+  }
+
   /* Export : vers l'emplacement choisi (application), ou en téléchargement (navigateur) */
   let exports = 0;
   async function exporter(l) { exports++; try { await exporterTout(l); } finally { exports--; } }
@@ -238,44 +310,31 @@
   }
 
   /* ---------- Import ---------- */
-  const envois = [];
-  const actif = e => e.etat === 'attente' || e.etat === 'cours';
+  const envois = CF.file($('#transferts'), () => rendre());
   async function importer(liste, parent) {
     const p = parent || (etat.vue === 'dossier' && !etat.q ? etat.dossier : 'racine');
     if (!liste.length) return;
     if (stock.lecture) return toast('Hors connexion : l\'import reprendra avec internet.');
     await stock.actualiser(3e4);
     // Tout ou rien : un dossier n'est jamais importé à moitié. Les imports en cours comptent.
-    const e = stock.espace(), poids = liste.reduce((s, x) => s + x.f.size, 0);
-    const reste = Math.max(0, e.total - e.utilise - envois.filter(actif).reduce((s, x) => s + x.f.size, 0));
-    if (poids > reste || !reste) return dialogue({ titre: 'Espace insuffisant', ok: 'Compris', seul: true, texte: `Cet import pèse ${taille(poids)} et il reste ${taille(reste)} sur les ${taille(e.total)} de CPGefiles. Rien n'a été ajouté. ${e.corbeille ? 'Vide la corbeille pour libérer ' + taille(e.corbeille) + '.' : 'Supprime des fichiers, puis vide la corbeille.'}` });
+    const poids = liste.reduce((s, x) => s + x.f.size, 0);
+    if (!await tient(poids, 'Cet import')) return;
     const crees = new Map(), chemins = new Set(liste.flatMap(({ chemin: c }) => c.map((_, i) => c.slice(0, i + 1).join('/'))));
     try { await stock.preparer(chemins.size); } catch (er) { return toast(CF.compte.traduire(er).message); }
-    liste.forEach(({ f, chemin }) => {
+    envois.ajouter(liste.map(({ f, chemin }) => {
       let d = p, c = '';
       chemin.forEach(s => { c += '/' + s; if (!crees.has(c)) crees.set(c, stock.creerDossier(s, d).id); d = crees.get(c); });
-      envois.unshift({ f, d, p: 0, etat: 'attente' });
-    });
-    rendre(); $('#transferts').classList.remove('replie'); dessinerEnvois(); avancer();
+      return { f, d };
+    }));
+    rendre();
   }
-  // Trois envois à la fois, dans l'ordre d'arrivée
-  function avancer() {
-    while (envois.filter(e => e.etat === 'cours').length < 3) {
-      const e = envois.filter(x => x.etat === 'attente').pop(); if (!e) break;
-      e.etat = 'cours';
-      stock.envoyer(e.f, e.d, p => { e.p = p * 100; bientot(); }).then(() => { e.etat = 'ok'; e.p = 100; }, er => { e.etat = 'erreur'; e.msg = CF.compte.traduire(er).message; }).then(() => { rendre(); dessinerEnvois(); avancer(); });
-    }
+  // Reste-t-il assez de place ? Sinon, on explique et rien n'est ajouté.
+  async function tient(poids, quoi) {
+    const e = stock.espace(), reste = Math.max(0, e.total - e.utilise - envois.poids());
+    if (poids <= reste && reste) return true;
+    await dialogue({ titre: 'Espace insuffisant', ok: 'Compris', seul: true, texte: `${quoi} pèse ${taille(poids)} et il reste ${taille(reste)} sur les ${taille(e.total)} de CPGefiles. Rien n'a été ajouté. ${e.corbeille ? 'Vide la corbeille pour libérer ' + taille(e.corbeille) + '.' : 'Supprime des fichiers, puis vide la corbeille.'}` });
+    return false;
   }
-  let prevu = 0;
-  const bientot = () => { if (!prevu) prevu = setTimeout(() => { prevu = 0; dessinerEnvois(); }, 120); };
-  function dessinerEnvois() {
-    const z = $('#transferts'), r = envois.filter(actif).length, rate = envois.filter(e => e.etat === 'erreur').length, ok = envois.length - rate, haut = (z.querySelector('.t-liste') || {}).scrollTop || 0;
-    z.hidden = !envois.length;
-    z.innerHTML = `<header><b>${r ? `Import de ${pl(r, 'fichier')}…` : rate ? `${pl(rate, 'échec')}, ${pl(ok, 'fichier importé', 'fichiers importés')}` : pl(ok, 'fichier importé', 'fichiers importés')}</b>${rate && !r ? '<button class="lien" data-t="relancer">Relancer</button>' : ''}<button class="ico" data-t="replier" aria-label="Réduire">${icone('chevron')}</button><button class="ico" data-t="fermer" aria-label="Fermer"${r ? ' disabled' : ''}>${icone('fermer')}</button></header>
-      <div class="t-liste">${envois.slice(0, 60).map(e => `<div>${fichier(e.f.name)}<span><b>${esc(e.f.name)}</b>${e.etat === 'erreur' ? `<em>${esc(e.msg)}</em>` : `<span class="jauge"><i style="width:${e.p}%"></i></span>`}</span><small>${e.etat === 'ok' ? icone('check', 18) : e.etat === 'erreur' ? '' : Math.min(99, Math.round(e.p)) + ' %'}</small></div>`).join('')}</div>`;
-    z.querySelector('.t-liste').scrollTop = haut;
-  }
-  $('#transferts').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; if (b.dataset.t === 'replier') $('#transferts').classList.toggle('replie'); else if (b.dataset.t === 'relancer') { envois.forEach(x => { if (x.etat === 'erreur') Object.assign(x, { etat: 'attente', p: 0 }); }); avancer(); dessinerEnvois(); } else { envois.length = 0; dessinerEnvois(); } });
   const deChoix = l => [...l].map(f => ({ f, chemin: (f.webkitRelativePath || '').split('/').slice(0, -1) }));
   ['#choix-fichiers', '#choix-dossier'].forEach(s => $(s).addEventListener('change', e => { importer(deChoix(e.target.files)); e.target.value = ''; }));
   // Dossiers déposés depuis l'explorateur : on parcourt leur arborescence
@@ -304,13 +363,13 @@
   });
   document.addEventListener('dragend', () => { glisse = null; nettoyer(); });
   const externe = e => !glisse && e.dataTransfer && [...e.dataTransfer.types].includes('Files');
-  document.addEventListener('dragenter', e => { if (externe(e) && !$('#app').hidden && $('#apercu').hidden && !$('#dlg').open) { prof++; const c = etat.vue === 'dossier' && etat.dossier !== 'racine' ? stock.get(etat.dossier).nom : 'Mes fichiers'; $('#depot-ou').textContent = 'Import dans « ' + c + ' »'; $('#depot').hidden = false; } });
+  document.addEventListener('dragenter', e => { if (externe(e) && !$('#app').hidden && !vu && !$('#dlg').open) { prof++; const c = etat.vue === 'dossier' && etat.dossier !== 'racine' ? stock.get(etat.dossier).nom : 'Mes fichiers'; $('#depot-ou').textContent = 'Import dans « ' + c + ' »'; $('#depot').hidden = false; } });
   document.addEventListener('dragleave', e => { if (externe(e) && --prof <= 0) { prof = 0; $('#depot').hidden = true; } });
   document.addEventListener('dragover', e => { e.preventDefault(); nettoyer(); if (!glisse) return; const t = cible(e); const ok = t && !glisse.some(id => stock.estDans(t.id, id)); e.dataTransfer.dropEffect = ok ? 'move' : 'none'; if (ok) t.c.classList.add('survol'); });
   document.addEventListener('drop', async e => {
     e.preventDefault(); prof = 0; $('#depot').hidden = true; nettoyer();
     if (glisse) { const t = cible(e), g = glisse; glisse = null; if (t && !g.some(id => stock.estDans(t.id, id))) deplacer(g, t.id); return; }
-    if (externe(e) && !$('#app').hidden && $('#apercu').hidden && !$('#dlg').open) importer(await deDepot(e.dataTransfer));
+    if (externe(e) && !$('#app').hidden && !vu && !$('#dlg').open) importer(await deDepot(e.dataTransfer));
   });
 
   /* ---------- Menus ---------- */
@@ -318,8 +377,8 @@
     const m = $('#menu-contexte');
     m.innerHTML = items.map((i, k) => i ? `<button role="menuitem" data-k="${k}" class="${i[3] ? 'danger' : ''}">${icone(i[0], 18)}<span>${i[1]}</span></button>` : '<hr>').join('');
     m.hidden = false; m._i = items;
-    const r = m.getBoundingClientRect();
-    m.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px'; m.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
+    // offsetWidth : la vraie taille, même pendant l'animation d'ouverture
+    m.style.left = Math.max(8, Math.min(x, innerWidth - m.offsetWidth - 8)) + 'px'; m.style.top = Math.max(8, Math.min(y, innerHeight - m.offsetHeight - 8)) + 'px';
     m.querySelector('button').focus({ preventScroll: true });
   }
   const fermerMenu = () => { $('#menu-contexte').hidden = true; };
@@ -332,12 +391,27 @@
     if (l[0].corbeille) return menu(x, y, [['restaurer', 'Restaurer', a('restaurer')], null, ['corbeille', 'Effacer définitivement', a('effacer'), 1]]);
     menu(x, y, [
       un && ['oeil', 'Ouvrir', a('ouvrir')], un && (bureau || CF.MODE_DEMO) && CF.OUVRABLES.includes(ext(un.nom)) && ['lhe', ext(un.nom) === 'lhe' ? 'Ouvrir dans LaTeX Home Edition' : 'Ouvrir dans son logiciel', () => dansLogiciel(un.id)],
-      ['exporter', 'Exporter', a('exporter')], null,
+      ['exporter', 'Exporter', a('exporter')], un && ['lien', un.partage ? 'Lien de partage…' : 'Partager par lien…', a('partager')], un && ['drive', 'Voir sur Google Drive', a('drive')], null,
       ['etoile', l.every(y => y.favori) ? 'Retirer des favoris' : 'Ajouter aux favoris', a('favori')], ['horsligne', l.every(y => y.horsligne) ? 'Ne plus garder hors ligne' : 'Garder hors ligne', a('horsligne')], null,
-      un && ['crayon', 'Renommer', a('renommer')], ['deplacer', 'Déplacer…', a('deplacer')], null, ['corbeille', 'Supprimer', a('jeter'), 1],
+      un && un.dossier && ['palette', 'Personnaliser…', a('personnaliser')], un && ['crayon', 'Renommer', a('renommer')], ['deplacer', 'Déplacer…', a('deplacer')], ['copier', 'Créer une copie', a('copie')], null,
+      un && !un.dossier && ['recent', 'Anciennes versions…', a('versions')], un && ['info', 'Informations', a('infos')], ['corbeille', 'Supprimer', a('jeter'), 1],
     ].filter(i => i !== false));
   }
-  const menuNouveau = (x, y) => menu(x, y, [['importer', 'Importer des fichiers', () => $('#choix-fichiers').click()], ['dossier', 'Importer un dossier', () => $('#choix-dossier').click()], null, ['dossierPlus', 'Nouveau dossier', nouveauDossier]]);
+  // Clic droit sur une matière, dans la colonne de gauche
+  function menuMatiere(id, x, y) {
+    const l = matieres().map(m => m.id), i = l.indexOf(id), a = k => () => agir(k, [id]);
+    const bouger = d => () => { if (stock.lecture) return agir('ranger', [id]); l.splice(i, 1); l.splice(i + d, 0, id); stock.ranger(l); rendre(); };
+    menu(x, y, [['oeil', 'Ouvrir', a('ouvrir')], ['palette', 'Personnaliser…', a('personnaliser')], ['crayon', 'Renommer', a('renommer')], null,
+      i > 0 && ['haut', 'Monter', bouger(-1)], i < l.length - 1 && ['bas', 'Descendre', bouger(1)], ['dossierPlus', 'Nouvelle matière', nouvelleMatiere], null,
+      ['exporter', 'Exporter', a('exporter')], ['corbeille', 'Supprimer', a('jeter'), 1]].filter(e => e !== false));
+  }
+  async function nouvelleMatiere() {
+    if (stock.lecture) return toast('Hors connexion : tu peux seulement consulter tes fichiers.');
+    const v = await apparence(null); if (!v || !v.nom) return;
+    try { await stock.preparer(1); } catch (e) { return toast(CF.compte.traduire(e).message); }
+    stock.creerDossier(v.nom, 'racine', Object.assign(v, { ordre: Math.max(-1, ...matieres().map(m => m.ordre ?? -1)) + 1 })); rendre();
+  }
+  const menuNouveau = (x, y) => menu(x, y, [['importer', 'Importer des fichiers', () => $('#choix-fichiers').click()], ['dossier', 'Importer un dossier', () => $('#choix-dossier').click()], null, ['dossierPlus', 'Nouveau dossier', nouveauDossier], ['palette', 'Nouvelle matière', nouvelleMatiere], ...(presse && etat.vue === 'dossier' ? [null, ['coller', 'Coller ici', coller]] : [])]);
 
   /* ---------- Dialogues ---------- */
   const dlg = $('#dlg');
@@ -348,26 +422,48 @@
       const c = $('#dlg-champ');
       dlg.returnValue = '';
       if (!o.seul) dlg.querySelector('[data-non]').onclick = () => dlg.close('');
-      dlg.onclose = () => fin(dlg.returnValue !== 'ok' ? null : c ? c.value.trim() : o.valeur ? o.valeur() : true);
+      dlg.onclose = () => fin(o.brut ? dlg.returnValue : dlg.returnValue !== 'ok' ? null : o.valeur ? o.valeur(c && c.value.trim()) : c ? c.value.trim() : true);
       dlg.showModal();
       if (c) { c.focus(); c.setSelectionRange(0, o.sel === undefined ? c.value.length : o.sel); }
       if (o.apres) o.apres();
     });
   }
+  // Nom, couleur et icône d'un dossier (x vide : nouvelle matière)
+  function apparence(x) {
+    let couleur = (x && x.couleur) || (x ? 'gris' : 'violet'), signe = (x && x.signe) || (x ? '' : 'livre');
+    const grille = () => {
+      dlg.querySelector('.p-vue').innerHTML = dossier(couleur, signe);
+      dlg.querySelector('.p-couleurs').innerHTML = CF.COULEURS.map(([k, n]) => `<button type="button" class="c-${k}" data-couleur="${k}" title="${n}" aria-label="${n}" aria-pressed="${k === couleur}"></button>`).join('');
+      dlg.querySelector('.p-signes').innerHTML = CF.SIGNES.map(([k, n]) => `<button type="button" data-signe="${k}" title="${n}" aria-label="${n}" aria-pressed="${k === signe}">${dossier(couleur, k)}</button>`).join('');
+    };
+    return dialogue({
+      titre: x ? 'Personnaliser' : 'Nouvelle matière', champ: x ? x.nom : '', indice: 'Nom', ok: x ? 'Enregistrer' : 'Créer', valeur: nom => ({ nom, couleur, signe }),
+      html: '<div class="p-vue"></div><h3>Couleur</h3><div class="p-couleurs"></div><h3>Icône</h3><div class="p-signes"></div>',
+      apres() {
+        dlg.className = 'perso'; grille();
+        dlg.querySelector('form').addEventListener('click', e => {
+          const b = e.target.closest('[data-couleur],[data-signe]'); if (!b) return;
+          const s = b.dataset.couleur ? `[data-couleur="${couleur = b.dataset.couleur}"]` : `[data-signe="${signe = b.dataset.signe}"]`;
+          grille(); dlg.querySelector(s).focus();
+        });
+      },
+    });
+  }
   function choisirDossier(ids) {
     let v = null;
-    const br = (p, n) => stock.enfants(p).filter(x => x.dossier && !ids.includes(x.id)).sort((a, b) => (a.ordre ?? 99) - (b.ordre ?? 99) || a.nom.localeCompare(b.nom, 'fr')).map(x => `<button type="button" data-d="${x.id}" style="padding-left:${12 + n * 22}px">${dossier(x.couleur, x.signe)}<span>${esc(x.nom)}</span></button>${br(x.id, n + 1)}`).join('');
+    const br = (p, n) => stock.enfants(p).filter(x => x.dossier && !ids.includes(x.id)).sort((a, b) => rang(a) - rang(b) || a.nom.localeCompare(b.nom, 'fr')).map(x => `<button type="button" data-d="${x.id}" style="padding-left:${12 + n * 22}px">${dossier(x.couleur, x.signe)}<span>${esc(x.nom)}</span></button>${br(x.id, n + 1)}`).join('');
     return dialogue({
       titre: ids.length > 1 ? `Déplacer ${ids.length} éléments` : `Déplacer « ${stock.get(ids[0]).nom} »`, ok: 'Déplacer ici', valeur: () => v,
       html: `<div class="arbre"><button type="button" data-d="racine">${dossier('violet')}<span>Mes fichiers</span></button>${br('racine', 1)}</div>`,
       apres() { const ok = dlg.querySelector('[value=ok]'); ok.disabled = true; dlg.querySelector('.arbre').onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; v = b.dataset.d; ok.disabled = false; dlg.querySelectorAll('[data-d]').forEach(y => y.setAttribute('aria-pressed', y === b)); }; },
     });
   }
-  let tt;
+  let tt, defaire = null;
   function toast(t, annuler) {
     const z = $('#toast'); z.innerHTML = `<span>${esc(t)}</span>${annuler ? '<button>Annuler</button>' : ''}`; z.hidden = false;
-    if (annuler) z.querySelector('button').onclick = () => { z.hidden = true; annuler(); };
-    clearTimeout(tt); tt = setTimeout(() => { z.hidden = true; }, annuler ? 7000 : 3500);
+    defaire = annuler ? () => { z.hidden = true; defaire = null; annuler(); } : null;
+    if (annuler) z.querySelector('button').onclick = defaire;
+    clearTimeout(tt); tt = setTimeout(() => { z.hidden = true; defaire = null; }, annuler ? 7000 : 3500);
   }
 
   /* ---------- Souris et clavier ---------- */
@@ -375,6 +471,8 @@
     const d = s => e.target.closest(s); let b;
     if ((b = d('[data-vue]'))) return vue(b.dataset.vue);
     if ((b = d('[data-aller]'))) return aller(b.dataset.aller);
+    if (d('#stockage')) return vue('lourds');
+    if ((b = d('#trier'))) { const r = b.getBoundingClientRect(), t = (k, n) => [etat.tri === k ? 'check' : 'rien', n, () => { etat.tri = k; etat.sens = k === 'nom' ? 1 : -1; rendre(); }], o = (v, n) => [etat.sens === v ? 'check' : 'rien', n, () => { etat.sens = v; rendre(); }]; return menu(r.right - 270, r.bottom + 4, [t('nom', 'Nom'), t('date', 'Date de modification'), t('taille', 'Taille'), null, o(1, 'Croissant'), o(-1, 'Décroissant')]); }
     if (d('[data-importer]')) return $('#choix-fichiers').click();
     if ((b = d('[data-voir]'))) return apercu(b.dataset.voir);
     if ((b = d('[data-plus]'))) { const r = b.getBoundingClientRect(); return menuElement(b.dataset.plus, r.right - 230, r.bottom + 4); }
@@ -393,7 +491,12 @@
   });
   document.addEventListener('dblclick', e => { const b = e.target.closest('.el'); if (b && !e.target.closest('button,.coche')) ouvrir(b.dataset.id); });
   document.addEventListener('contextmenu', e => {
-    if ($('#app').hidden || !$('#apercu').hidden || e.target.closest('input')) return;
+    if ($('#app').hidden || vu || e.target.closest('input')) return;
+    const m = e.target.closest('#nav [data-aller]');
+    if (m || e.target.closest('#nav h3')) {
+      e.preventDefault(); const r = e.target.getBoundingClientRect(), x = e.clientX || r.left + 30, y = e.clientY || r.bottom;
+      return m ? menuMatiere(m.dataset.aller, x, y) : menu(x, y, [['dossierPlus', 'Nouvelle matière', nouvelleMatiere]]);
+    }
     const b = e.target.closest('.el'); if (!b && !e.target.closest('#contenu')) return;
     e.preventDefault();
     if (b) menuElement(b.dataset.id, e.clientX, e.clientY); else if (etat.vue === 'dossier') menuNouveau(e.clientX, e.clientY);
@@ -406,6 +509,13 @@
     if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) || !$('#menu-contexte').hidden) return;
     const el = e.target.closest('.el'), ids = etat.choix.size ? [...etat.choix] : el ? [el.dataset.id] : [];
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); return choisir(etat.ordre); }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !String(getSelection())) {
+      const k = e.key.toLowerCase(), bon = etat.vue !== 'corbeille' || etat.q;
+      if (k === 'c' && ids.length && bon) { e.preventDefault(); return agir('copier', ids); }
+      if (k === 'x' && ids.length && bon) { e.preventDefault(); return agir('couper', ids); }
+      if (k === 'v' && presse) { e.preventDefault(); return coller(); }
+      if (k === 'z' && defaire) { e.preventDefault(); return defaire(); }
+    }
     if (e.key === 'Enter' && el) { e.preventDefault(); return ouvrir(el.dataset.id); }
     if (e.key === ' ' && el) { e.preventDefault(); const s = new Set(etat.choix); s.has(el.dataset.id) ? s.delete(el.dataset.id) : s.add(el.dataset.id); return choisir(s, el.dataset.id); }
     if (e.key === 'Delete' && ids.length) return agir(etat.vue === 'corbeille' && !etat.q ? 'effacer' : 'jeter', ids);
@@ -418,7 +528,8 @@
       if (l[j]) { l[j].focus(); choisir([l[j].dataset.id], l[j].dataset.id); }
     }
   });
-  $('#q').addEventListener('input', e => { etat.q = e.target.value.trim(); if (!etat.q) etat.filtre = ''; etat.choix.clear(); rendre(); });
+  $('#q').addEventListener('input', e => { etat.q = e.target.value.trim(); if (!etat.q) Object.assign(etat, { filtre: '', ou: '', age: 0 }); etat.choix.clear(); rendre(); });
+  $('#barre').addEventListener('change', e => { if (e.target.id === 'f-ou') etat.ou = e.target.value; else if (e.target.id === 'f-age') etat.age = Number(e.target.value) || 0; else return; rendre(); });
   $('#nouveau').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); menuNouveau(r.left, r.bottom + 6); };
   $('#menu').onclick = () => { document.body.classList.add('cote-ouvert'); $('#voile').hidden = false; };
   $('#voile').onclick = fermerCote;
@@ -427,11 +538,28 @@
   const sombre = () => document.documentElement.dataset.theme === 'dark';
   function theme(t) { document.documentElement.dataset.theme = t; $('#theme').innerHTML = icone(t === 'dark' ? 'soleil' : 'lune'); if (bureau) bureau.theme(t); }
   $('#theme').onclick = () => { const t = sombre() ? 'light' : 'dark'; memo('theme', t); theme(t); };
-  $('#compte').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); menu(r.right - 230, r.bottom + 6, [!CF.MODE_DEMO && !stock.lecture && ['restaurer', 'Actualiser', async () => { await stock.actualiser(0); toast('À jour avec Google Drive'); }], maj && ['importer', 'Redémarrer pour mettre à jour', installerMaj], ['sortir', 'Se déconnecter', sortir], version && ['oeil', 'Version ' + version, () => toast(maj ? `La version ${maj} s'installera à la fermeture.` : 'Les mises à jour s\'installent toutes seules.')]].filter(Boolean)); };
+  $('#compte').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); menu(r.right - 230, r.bottom + 6, [!CF.MODE_DEMO && !stock.lecture && ['restaurer', 'Actualiser', async () => { await stock.actualiser(0); toast('À jour avec Google Drive'); }], ['reglages', 'Paramètres', reglages], ['clavier', 'Raccourcis clavier', raccourcis], maj && ['importer', 'Redémarrer pour mettre à jour', installerMaj], ['sortir', 'Se déconnecter', sortir], version && ['oeil', 'Version ' + version, () => toast(maj ? `La version ${maj} s'installera à la fermeture.` : 'Les mises à jour s\'installent toutes seules.')]].filter(Boolean)); };
   let version = '', maj = null;
+  /* ---------- Paramètres ---------- */
+  function appliquer() { document.body.classList.toggle('compact', memo('densite') === 'compact'); theme(['light', 'dark'].includes(memo('theme')) ? memo('theme') : auto.matches ? 'dark' : 'light'); }
+  function reglages() {
+    const choix = (nom, titre, texte, options, actuel) => `<fieldset><legend>${titre}</legend>${texte ? `<small>${texte}</small>` : ''}<div class="seg">${options.map(([v, t]) => `<button type="button" data-r="${nom}" data-v="${v}" aria-pressed="${v === actuel}">${t}</button>`).join('')}</div></fieldset>`;
+    return dialogue({ titre: 'Paramètres', ok: 'Fermer', seul: true,
+      html: `<div class="reglages">${choix('vignettes', 'Aperçu des fichiers', 'La vraie première page des PDF, les images et le début des textes. Chaque fichier est téléchargé une fois (40 Mo au plus).', [['oui', 'Vraie image'], ['non', 'Illustration']], vraies() ? 'oui' : 'non')}${choix('theme', 'Thème', '', [['light', 'Clair'], ['dark', 'Sombre'], ['auto', 'Automatique']], memo('theme') || 'auto')}${choix('densite', 'Listes', '', [['', 'Confortables'], ['compact', 'Compactes']], memo('densite') || '')}${choix('affichage', 'Affichage', '', [['liste', 'Liste'], ['grille', 'Grande icône']], etat.affichage)}</div>`,
+      apres() {
+        dlg.querySelector('.reglages').onclick = e => {
+          const b = e.target.closest('[data-r]'); if (!b) return;
+          memo(b.dataset.r, b.dataset.v); if (b.dataset.r === 'affichage') etat.affichage = b.dataset.v;
+          b.parentNode.querySelectorAll('button').forEach(y => y.setAttribute('aria-pressed', y === b)); appliquer(); rendre();
+        };
+      } });
+  }
+  const raccourcis = () => dialogue({ titre: 'Raccourcis clavier', ok: 'Fermer', seul: true, html: `<dl class="infos touches">${[['Ctrl K', 'Rechercher'], ['Entrée', 'Ouvrir'], ['F2', 'Renommer'], ['Suppr', 'Mettre à la corbeille'], ['Ctrl A', 'Tout sélectionner'], ['Ctrl C', 'Copier'], ['Ctrl X', 'Couper'], ['Ctrl V', 'Coller'], ['Ctrl Z', 'Annuler la dernière action'], ['Retour arrière', 'Dossier parent'], ['← →', 'Fichier précédent ou suivant, dans l\'aperçu'], ['Échap', 'Fermer']].map(([k, t]) => `<dt><kbd>${k}</kbd></dt><dd>${t}</dd>`).join('')}</dl>` });
+  const auto = matchMedia('(prefers-color-scheme: dark)');
+
   /* Mise à jour prête : compte à rebours, en pause tant que quelque chose est en cours */
   let compteur = null;
-  const libre = () => !envois.some(actif) && !stock.occupe() && !exports;
+  const libre = () => !envois.actif() && !stock.occupe() && !exports;
   function installerMaj() { if (!libre()) return toast('Attends la fin des envois et des exports. La mise à jour s\'installera aussi à la fermeture.'); clearInterval(compteur); $('#maj').innerHTML = '<span>Installation…</span>'; bureau.installerMaj(); }
   function majRecue(m) {
     const z = $('#maj');
@@ -453,9 +581,9 @@
   function attendre(t, erreur) { $('#attente-txt').textContent = t; $('#attente-act').hidden = !erreur; $('#attente').classList.toggle('charge', !erreur); ecran('#attente'); }
   const refuser = t => { const z = $('#err-connexion'); z.className = 'erreur'; z.textContent = t; z.hidden = false; };
   async function sortir() {
-    if (envois.some(actif) || stock.occupe()) return toast('Attends la fin des envois avant de te déconnecter.');
+    if (envois.actif() || stock.occupe()) return toast('Attends la fin des envois avant de te déconnecter.');
     if (!CF.MODE_DEMO) { await CF.compte.deconnecter(); await stock.oublier(); if (bureau) await bureau.oublierCopies(); }
-    envois.length = 0; dessinerEnvois(); ecran('#connexion');
+    envois.vider(); CF.vignettes.oublier(); ecran('#connexion');
   }
   async function entrer() {
     if (CF.MODE_DEMO) { ecran('#app'); return aller('racine'); }
@@ -486,11 +614,11 @@
   $('#reessayer').onclick = entrer; $('#changer').onclick = sortir;
 
   stock.surErreur(e => { rendre(); toast('Changement non enregistré : ' + CF.compte.traduire(e).message); setTimeout(rendre, 1500); });
-  const calme = () => $('#apercu').hidden && !dlg.open && $('#menu-contexte').hidden && !etat.choix.size;
+  const calme = () => !vu && !dlg.open && $('#menu-contexte').hidden && !etat.choix.size;
   stock.surMaj(() => { if (etat.vue === 'dossier' && etat.dossier !== 'racine' && !stock.get(etat.dossier)) etat.dossier = 'racine'; if (!$('#app').hidden) rendre(); });
-  addEventListener('focus', () => { if (!$('#app').hidden && calme() && !envois.some(actif)) stock.actualiser(6e4); });
+  addEventListener('focus', () => { if (!$('#app').hidden && calme() && !envois.actif()) stock.actualiser(6e4); });
   addEventListener('online', () => { if (stock.lecture && !$('#app').hidden) { if (vu) fermerApercu(); entrer(); } });
-  addEventListener('beforeunload', e => { if (!CF.MODE_DEMO && (envois.some(actif) || stock.occupe())) e.preventDefault(); });
+  addEventListener('beforeunload', e => { if (!CF.MODE_DEMO && (envois.actif() || stock.occupe())) e.preventDefault(); });
   if (bureau) {
     bureau.surCopie(reprendreCopie);
     bureau.version().then(v => { version = v; });
@@ -499,6 +627,6 @@
 
   if (bureau) document.body.classList.add('bureau', bureau.plateforme);
   $('#menu').innerHTML = icone('menu'); $('#ico-recherche').innerHTML = icone('recherche', 18); $('#ico-depot').innerHTML = icone('importer', 44); $('#nouveau').innerHTML = icone('plus') + '<span>Nouveau</span>';
-  theme(memo('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  appliquer(); auto.onchange = appliquer;
   if (CF.MODE_DEMO) { $('#mail').placeholder = 'Mode démo : clique sur « Se connecter »'; } else if (CF.compte.memorise()) entrer();
 })();

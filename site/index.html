@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://temejdqaocdqqoodqjyk.supabase.co https://www.googleapis.com; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-src blob:; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1b1340">
+<title>CPGefiles</title>
+<link rel="icon" href="build/logo.svg">
+<link rel="apple-touch-icon" href="build/icon.png">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="site">
+<section id="connexion">
+  <form class="carte" id="form-connexion" novalidate>
+    <img src="build/logo.svg" alt="" width="84" height="84">
+    <h1>CPGefiles</h1>
+    <p class="doux">Connecte-toi avec ton compte LaTeX Home Edition.</p>
+    <label for="mail">Adresse e-mail</label>
+    <input id="mail" type="email" autocomplete="username" placeholder="toi@exemple.fr">
+    <label for="mdp">Mot de passe</label>
+    <input id="mdp" type="password" autocomplete="current-password">
+    <label class="rester"><input type="checkbox" id="rester"><span><b>Rester connecté</b><small>À éviter sur un ordinateur partagé. Sinon, fermer l'onglet te déconnecte.</small></span></label>
+    <p class="erreur" id="err-connexion" role="alert" hidden></p>
+    <button class="btn plein large" type="submit">Se connecter</button>
+    <button class="lien" type="button" id="oublie">Mot de passe oublié</button>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <header id="haut">
+    <a class="marque" href="#"><img src="build/logo.svg" alt="" width="30" height="30"><span>CPGefiles</span></a>
+    <label class="recherche"><span id="ico-recherche"></span>
+      <input id="q" type="search" placeholder="Rechercher un cours, un TD, une colle…" aria-label="Rechercher" autocomplete="off" spellcheck="false"></label>
+    <button class="sortie" id="sortir"></button>
+  </header>
+  <main id="principal" tabindex="-1">
+    <div id="barre"></div>
+    <div id="contenu"></div>
+    <div id="depot" hidden><div><span id="ico-depot"></span><b>Dépose tes fichiers ici</b><span id="depot-ou"></span></div></div>
+  </main>
+</div>
+
+<div id="attente" hidden><img src="build/logo.svg" alt="" width="84" height="84"><p id="attente-txt" role="status"></p><div class="d-act" id="attente-act" hidden><button class="btn plein" id="reessayer">Réessayer</button><button class="btn" id="changer">Se déconnecter</button></div></div>
+<section id="transferts" aria-label="Imports" hidden></section>
+<div id="toast" role="status" hidden></div>
+<section id="apercu" role="dialog" aria-modal="true" aria-label="Aperçu" hidden></section>
+<input type="file" id="choix-fichiers" multiple hidden>
+
+<script src="reglages.js"></script>
+<script src="vendor/supabase/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/icones.js"></script>
+<script src="js/demo.js"></script>
+<script src="js/compte.js"></script>
+<script src="js/drive.js"></script>
+<script src="js/stock.js"></script>
+<script src="js/apercu.js"></script>
+<script src="js/envois.js"></script>
+<script src="zip.js"></script>
+<script src="site.js"></script>
+</body>
+</html>
