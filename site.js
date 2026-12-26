@@ -84,12 +84,12 @@
   $('#choix-fichiers').onchange = e => { importer([...e.target.files]); e.target.value = ''; };
   let prof = 0;
   const externe = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files') && ouvert && !vu && !q;
-  const couvrir = v => { $('#depot').hidden = !v; if (v) $('#depot-ou').textContent = 'Import dans « ' + ((stock.get(ici()) || {}).nom || 'Mes fichiers') + ' »'; };
-  addEventListener('dragenter', e => { if (externe(e) && ++prof) couvrir(true); });
-  addEventListener('dragleave', e => { if (externe(e) && --prof <= 0) { prof = 0; couvrir(false); } });
-  addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+  const depot = CF.depot($('#depot'));
+  addEventListener('dragenter', e => { if (externe(e) && ++prof) depot.ouvrir((stock.get(ici()) || {}).nom || 'Mes fichiers', e.dataTransfer.items.length); });
+  addEventListener('dragleave', e => { if (externe(e) && --prof <= 0) { prof = 0; depot.fermer(); } });
+  addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); depot.bouger(e); } });
   addEventListener('drop', e => {
-    const bon = externe(e); e.preventDefault(); prof = 0; couvrir(false); if (!bon) return;
+    const bon = externe(e); e.preventDefault(); prof = 0; if (!bon) return depot.fermer(); depot.lacher();
     if ([...e.dataTransfer.items].some(i => { const x = i.webkitGetAsEntry && i.webkitGetAsEntry(); return x && x.isDirectory; })) return toast('Pour importer un dossier entier, utilise l\'application.');
     importer([...e.dataTransfer.files]);
   });
@@ -140,6 +140,6 @@
 
   const sombre = matchMedia('(prefers-color-scheme: dark)'), theme = () => { document.documentElement.dataset.theme = sombre.matches ? 'dark' : 'light'; };
   sombre.onchange = theme; theme();
-  $('#ico-recherche').innerHTML = icone('recherche', 18); $('#ico-depot').innerHTML = icone('importer', 44); $('#sortir').innerHTML = icone('sortir', 18) + '<span>Se déconnecter</span>';
+  $('#ico-recherche').innerHTML = icone('recherche', 18); $('#sortir').innerHTML = icone('sortir', 18) + '<span>Se déconnecter</span>';
   if (!CF.MODE_DEMO && CF.compte.memorise()) entrer();
 })();
