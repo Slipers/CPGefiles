@@ -38,7 +38,8 @@ jobs:
       - name: Se mettre à jour toute seule
         shell: pwsh
         run: |
-          npx electron-builder --win --publish never -c.extraMetadata.version=99.0.0 -c.directories.output=dist-maj
+          npx electron-builder --win --publish never '-c.extraMetadata.version=99.0.0' '-c.directories.output=dist-maj'
+          if ($LASTEXITCODE) { exit 1 }
           node scripts/essai-maj.mjs "$env:LOCALAPPDATA\Programs\cpgefiles\CPGefiles.exe" dist-maj 99.0.0
           if ($LASTEXITCODE) { exit 1 }
       - uses: actions/upload-artifact@v4
