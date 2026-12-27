@@ -71,13 +71,15 @@ print(dichotomie(lambda x: x**2 - 2, 0, 2))   # 1.41421...`;
   CF.liberer = () => { if (url) URL.revokeObjectURL(url); url = null; };
   // Vaut-il la peine de télécharger ce fichier pour l'afficher ?
   CF.affichable = x => { const e = CF.ext(x.nom); return e === 'pdf' || IMAGES.includes(e) || (TEXTES.includes(e) && x.taille < 2e6); };
-  CF.corpsApercu = async (x, f) => {
-    CF.liberer();
+  // « garder » reçoit l'adresse du document quand l'appelant la libère lui-même (un document par onglet)
+  CF.corpsApercu = async (x, f, garder) => {
+    if (!garder) CF.liberer();
+    const lien = b => { const u = URL.createObjectURL(b); if (garder) garder(u); else url = u; return u; };
     const e = CF.ext(x.nom);
     if (f || !CF.MODE_DEMO) {
       if (!f) return vide(x);
-      if (e === 'pdf') { url = URL.createObjectURL(new Blob([f], { type: 'application/pdf' })); if (CF.SANS_PDF) return `<div class="sans-apercu">${CF.fichier(x.nom)}<h2>${esc(x.nom)}</h2><a class="btn plein" href="${url}" target="_blank">Ouvrir le PDF</a></div>`; return `<iframe title="${esc(x.nom)}" src="${url}#navpanes=0&view=FitH"></iframe>`; }
-      if (IMAGES.includes(e)) { url = URL.createObjectURL(e === 'svg' ? new Blob([f], { type: 'image/svg+xml' }) : f); return `<img class="photo" alt="${esc(x.nom)}" src="${url}">`; }
+      if (e === 'pdf') { const url = lien(new Blob([f], { type: 'application/pdf' })); if (CF.SANS_PDF) return `<div class="sans-apercu">${CF.fichier(x.nom)}<h2>${esc(x.nom)}</h2><a class="btn plein" href="${url}" target="_blank">Ouvrir le PDF</a></div>`; return `<iframe title="${esc(x.nom)}" src="${url}#navpanes=0&view=FitH"></iframe>`; }
+      if (IMAGES.includes(e)) { const url = lien(e === 'svg' ? new Blob([f], { type: 'image/svg+xml' }) : f); return `<img class="photo" alt="${esc(x.nom)}" src="${url}">`; }
       if (TEXTES.includes(e) && x.taille < 2e6) { const t = await f.text(); return e === 'py' ? code(t) : `<pre class="code">${esc(t)}</pre>`; }
       return vide(x);
     }
