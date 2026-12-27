@@ -7,6 +7,7 @@ const { autoUpdater } = require('electron-updater');
 
 const COULEURS = { light: { color: '#00000000', symbolColor: '#f3f0ff' }, dark: { color: '#00000000', symbolColor: '#f3f0ff' } };
 const PAGE = path.join(__dirname, '..', 'index.html');
+const BANDE = 41;   // hauteur des boutons de la fenêtre, à côté des onglets
 let win = null;
 
 function creer() {
@@ -14,7 +15,7 @@ function creer() {
     width: 1360, height: 860, minWidth: 720, minHeight: 540, show: false,
     title: 'CPGefiles', icon: path.join(__dirname, '..', 'build', 'icon.png'), backgroundColor: '#1b1340',
     titleBarStyle: 'hidden',
-    titleBarOverlay: process.platform === 'win32' ? { ...COULEURS.light, height: 59 } : undefined,
+    titleBarOverlay: process.platform === 'win32' ? { ...COULEURS.light, height: BANDE } : undefined,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   win.once('ready-to-show', () => win.show());
@@ -31,7 +32,7 @@ function creer() {
   win.loadFile(PAGE, process.argv.includes('--demo') ? { search: 'demo' } : undefined);
 }
 
-ipcMain.on('cpge:theme', (e, t) => { if (win && win.setTitleBarOverlay && process.platform === 'win32') win.setTitleBarOverlay({ ...(COULEURS[t] || COULEURS.light), height: 59 }); });
+ipcMain.on('cpge:theme', (e, t) => { if (win && win.setTitleBarOverlay && process.platform === 'win32') win.setTitleBarOverlay({ ...(COULEURS[t] || COULEURS.light), height: BANDE }); });
 
 /* Seule la page de l'application peut appeler les fonctions ci-dessous */
 const gerer = (nom, f) => ipcMain.handle('cpge:' + nom, (e, ...a) => { if (!win || e.senderFrame !== win.webContents.mainFrame) throw new Error('refusé'); return f(...a); });
@@ -126,6 +127,12 @@ gerer('installer-maj', () => { if (prete) autoUpdater.quitAndInstall(true, true)
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
+  /* Raccourcis des onglets. Un PDF affiché garde le clavier pour lui : on les prend avant la page. */
+  app.on('web-contents-created', (e, wc) => wc.on('before-input-event', (ev, t) => {
+    const c = /^Digit([1-9])$/.exec(t.code), k = c ? c[1] : t.key.toLowerCase();
+    if (!win || t.type !== 'keyDown' || !(t.control || t.meta) || t.alt || !/^(t|w|tab|[1-9])$/.test(k)) return;
+    ev.preventDefault(); win.webContents.send('cpge:touche', { k, maj: t.shift, repete: t.isAutoRepeat });
+  }));
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(() => {
     if (process.platform !== 'darwin') Menu.setApplicationMenu(null);

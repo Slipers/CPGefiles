@@ -48,7 +48,7 @@
     const vus = trier(elements()), racine = etat.vue === 'dossier' && etat.dossier === 'racine' && !etat.q;
     etat.ordre = vus.map(x => x.id);
     etat.choix.forEach(id => { if (!etat.ordre.includes(id)) etat.choix.delete(id); });
-    rendreCote(); rendreBarre(vus);
+    rendreCote(); rendreBarre(vus); verifierOnglets(); dessinerOnglets();
     const ouVu = etat.q || etat.vue !== 'dossier';
     let h = '';
     if (racine) {
@@ -127,29 +127,101 @@
     x.dossier ? aller(id) : apercu(id);
   }
 
+  /* ---------- Onglets ----------
+     « etat », « vu », « suite » et « avant » décrivent l'onglet affiché ; les autres gardent les leurs. */
+  const CHAMPS = ['vue', 'dossier', 'q', 'filtre', 'ou', 'age', 'tri', 'sens', 'choix', 'ancre'];
+  let numero = 0, onglets = [], actif = null, fermes = [];
+  const neuf = o => ({ id: ++numero, vue: 'dossier', dossier: 'racine', q: '', filtre: '', ou: '', age: 0, tri: 'perso', sens: 1, choix: new Set(), ancre: null, haut: 0, vu: null, suite: [], avant: null, volet: null, ...o });
+  const barre = CF.onglets($('#onglets'), { activer: id => activer(parId(id)), fermer: id => fermerOnglet(parId(id)), ranger: ids => { onglets = ids.map(parId).filter(Boolean); dessinerOnglets(); } });
+  const parId = id => onglets.find(o => o.id === id);
+  const perdu = id => !stock.get(id) || stock.chemin(id).some(y => y.corbeille);
+  function dessinerOnglets() {
+    barre.dessiner(onglets.map(o => {
+      const s = o === actif ? { ...etat, vu } : o, x = s.vu ? stock.get(s.vu) : !s.q && s.vue === 'dossier' && s.dossier !== 'racine' && stock.get(s.dossier);
+      const r = { id: o.id, fichier: !!s.vu, fixe: onglets.length < 2 && !s.vu && !s.q && s.vue === 'dossier' && s.dossier === 'racine' };
+      if (x) return { ...r, ico: icoDe(x), nom: x.nom, titre: (ou(x) === 'Mes fichiers' ? '' : ou(x) + ' / ') + x.nom };
+      const [nom, i] = s.q ? [`« ${s.q} »`, 'recherche'] : [VUES[s.vue][0], VUES[s.vue][1] || 'dossier'];
+      return { ...r, ico: icone(i, 18), nom, titre: nom };
+    }), actif.id);
+  }
+  // Dossier ou fichier supprimé pendant qu'un onglet en arrière-plan le montrait
+  function verifierOnglets() {
+    onglets.forEach(o => {
+      if (o === actif) return;
+      if (o.vu && perdu(o.vu)) { o.vu = null; if (o.volet) { const v = o.volet; o.volet = null; retirer(v); } }
+      if (o.vue === 'dossier' && o.dossier !== 'racine' && perdu(o.dossier)) { const c = stock.get(o.dossier) && stock.chemin(o.dossier).find(y => y.corbeille); o.dossier = c && (c.parent === 'racine' || stock.get(c.parent)) ? c.parent : 'racine'; }
+    });
+  }
+  function garderOnglet() { CHAMPS.forEach(k => { actif[k] = etat[k]; }); Object.assign(actif, { haut: $('#contenu').scrollTop, vu, suite, avant }); }
+  function lireOnglet(o) {
+    actif = o; CHAMPS.forEach(k => { etat[k] = o[k]; }); ({ vu, suite, avant } = o); $('#q').value = o.q; fermerMenu(); fermerCote(); prof = 0; depot.fermer();
+    rendre(); $('#contenu').scrollTop = o.haut; montrerVolets();
+    if (vu && !o.volet) { const id = vu; vu = null; point = null; return apercu(id); }
+    (o.volet ? o.volet.querySelector('[data-act=fermer]') : $('#principal')).focus({ preventScroll: true });
+  }
+  function activer(o) { if (!o || o === actif) return; garderOnglet(); lireOnglet(o); }
+  function ajouterOnglet(o, devant, i = onglets.length) { onglets.splice(i, 0, o); devant ? activer(o) : dessinerOnglets(); return o; }
+  const nouvelOnglet = () => ajouterOnglet(neuf(), true);
+  // En arrière-plan au clic de la molette, devant depuis le menu
+  function ouvrirOnglets(ids, devant) {
+    if (ids.some(perdu)) return toast('Restaure cet élément pour l\'ouvrir.');
+    const l = ids.map(id => ajouterOnglet(neuf(stock.get(id).dossier ? { dossier: id } : { dossier: stock.get(id).parent, vu: id })));
+    if (devant) activer(l[0]);
+  }
+  function fermerOnglet(o) {
+    if (!o) return;
+    if (o === actif) garderOnglet();
+    const i = onglets.indexOf(o), v = o.volet; o.volet = null;
+    if (o.vu || o.q || o.vue !== 'dossier' || o.dossier !== 'racine') { fermes.push([o, i]); fermes = fermes.slice(-20); }
+    onglets.splice(i, 1); if (!onglets.length) onglets.push(neuf());
+    if (v) retirer(v);
+    o === actif ? lireOnglet(onglets[Math.min(i, onglets.length - 1)]) : dessinerOnglets();
+  }
+  function rouvrirOnglet() { const f = fermes.pop(); if (!f) return toast('Aucun onglet à rouvrir.'); const o = neuf({ ...f[0], id: ++numero, avant: null }); if (o.vu && perdu(o.vu)) o.vu = null; ajouterOnglet(o, false, Math.min(f[1], onglets.length)); verifierOnglets(); activer(o); }
+  function dupliquerOnglet(o) { if (o === actif) garderOnglet(); ajouterOnglet(neuf({ ...o, id: ++numero, choix: new Set(), volet: null, avant: null }), true, onglets.indexOf(o) + 1); }
+  function viderOnglets() { $$('#apercu > .volet').forEach(v => { v._id = null; liberer(v); v.remove(); }); vu = null; fermes = []; onglets = [neuf()]; actif = onglets[0]; CHAMPS.forEach(k => { etat[k] = actif[k]; }); suite = []; avant = null; $('#q').value = ''; $('#apercu').hidden = true; }
+  function menuOnglet(o, x, y) {
+    menu(x, y, [['onglet', 'Nouvel onglet', nouvelOnglet], ['copier', 'Dupliquer l\'onglet', () => dupliquerOnglet(o)], fermes.length && ['restaurer', 'Rouvrir l\'onglet fermé', rouvrirOnglet], null,
+      ['fermer', 'Fermer l\'onglet', () => fermerOnglet(o)], onglets.length > 1 && ['fermer', 'Fermer les autres onglets', () => { activer(o); onglets.filter(p => p !== o).forEach(fermerOnglet); }]].filter(e => e !== false && e !== 0));
+  }
+  // Ctrl T, Ctrl W, Ctrl Tab, Ctrl 1 à 9. Dans l'application, electron/main.js les transmet, même quand un PDF a le clavier.
+  function toucheOnglet({ k, maj, repete }) {
+    if ($('#app').hidden || dlg.open) return;
+    if (/^[tw]$/.test(k) && repete) return;
+    if (k === 't') return maj ? rouvrirOnglet() : nouvelOnglet();
+    if (k === 'w') return fermerOnglet(actif);
+    const n = onglets.length;
+    activer(k === 'tab' ? onglets[(onglets.indexOf(actif) + (maj ? n - 1 : 1)) % n] : onglets[k === '9' ? n - 1 : k - 1]);
+  }
+  CF.touche = e => { const c = /^Digit([1-9])$/.exec(e.code), k = c ? c[1] : e.key.toLowerCase(); return (e.ctrlKey || e.metaKey) && !e.altKey && /^(t|w|tab|[1-9])$/.test(k) ? { k, maj: e.shiftKey, repete: e.repeat } : null; };
+
   /* ---------- Aperçu ---------- */
-  let vu = null, suite = [], avant = null, sortie = 0, point = null;
+  /* Un volet par onglet : en changeant d'onglet, un PDF garde sa page et son zoom */
+  let vu = null, suite = [], avant = null, point = null;
   addEventListener('pointerdown', e => { point = [e.clientX, e.clientY]; }, true);
   addEventListener('keydown', () => { point = null; }, true);
+  const liberer = v => { if (v._url) URL.revokeObjectURL(v._url); v._url = null; };
+  const retirer = v => { v._id = null; liberer(v); v.remove(); montrerVolets(); };
+  function montrerVolets() { const l = $$('#apercu > .volet'); l.forEach(v => { v.hidden = v !== actif.volet && !v.classList.contains('sort'); }); $('#apercu').hidden = l.every(v => v.hidden); }
   async function apercu(id, sens) {
-    clearTimeout(sortie); $('#apercu').classList.remove('sort');
     if (!vu) { avant = document.activeElement; suite = (etat.ordre || []).filter(i => !stock.get(i).dossier); if (!suite.includes(id)) suite = stock.recents().map(x => x.id); }
     vu = id;
-    const [ox, oy] = point || [innerWidth / 2, innerHeight / 2]; $('#apercu').style.setProperty('--ox', ox + 'px'); $('#apercu').style.setProperty('--oy', Math.max(0, oy - 60) + 'px');
-    const x = stock.get(id), i = suite.indexOf(id), z = $('#apercu');
-    CF.liberer();
+    let v = actif.volet; if (!v) { v = actif.volet = document.createElement('div'); v.className = 'volet'; $('#apercu').append(v); }
+    const [ox, oy] = point || [innerWidth / 2, innerHeight / 2]; v.style.setProperty('--ox', ox + 'px'); v.style.setProperty('--oy', Math.max(0, oy - 102) + 'px');
+    const x = stock.get(id), i = suite.indexOf(id);
+    liberer(v); v._id = id;
     const ouvrable = CF.OUVRABLES.includes(ext(x.nom)) && (bureau || CF.MODE_DEMO), charge = !CF.MODE_DEMO || x.fichier;
-    z.innerHTML = `<header>${fichier(x.nom)}<div class="a-nom"><b>${esc(x.nom)}</b><small>${esc(ou(x))} · ${taille(x.taille)} · ${quand(x.date)}</small></div>
+    v.innerHTML = `<header>${fichier(x.nom)}<div class="a-nom"><b>${esc(x.nom)}</b><small>${esc(ou(x))} · ${taille(x.taille)} · ${quand(x.date)}</small></div>
       <div class="a-act">${ouvrable ? `<button class="btn plein" data-act="logiciel">${icone('lhe', 18)}<span>${ext(x.nom) === 'lhe' ? 'Ouvrir dans LaTeX Home Edition' : 'Ouvrir'}</span></button>` : ''}
       <button class="ico" data-act="favori" aria-label="Favori" title="Favori" aria-pressed="${x.favori}">${icone('etoile')}</button><button class="ico" data-act="infos" aria-label="Informations" title="Informations">${icone('info')}</button><button class="ico" data-act="exporter" aria-label="Exporter" title="Exporter">${icone('exporter')}</button><button class="ico" data-act="fermer" aria-label="Fermer" title="Fermer (Échap)">${icone('fermer')}</button></div></header>
       <div class="a-corps${sens ? sens > 0 ? ' vers-droite' : ' vers-gauche' : ' zoom'}"><div class="squelette" role="status" aria-label="Chargement">${'<i></i>'.repeat(9)}</div></div>${i > 0 ? `<button class="ico a-prec" data-saut="${suite[i - 1]}" aria-label="Fichier précédent">${icone('gauche')}</button>` : ''}${i < suite.length - 1 ? `<button class="ico a-suiv" data-saut="${suite[i + 1]}" aria-label="Fichier suivant">${icone('chevron')}</button>` : ''}`;
-    z.hidden = false;
-    $('#apercu [data-act=fermer]').focus();
+    montrerVolets(); dessinerOnglets();
+    v.querySelector('[data-act=fermer]').focus();
     let h;
-    try { h = await CF.corpsApercu(x, charge && CF.affichable(x) ? await stock.contenu(x) : null); } catch (e) { h = `<p class="a-info">${esc(CF.compte.traduire(e).message)}</p>`; }
-    if (vu === id) $('#apercu .a-corps').innerHTML = h;
+    try { h = await CF.corpsApercu(x, charge && CF.affichable(x) ? await stock.contenu(x) : null, u => { if (v._id === id) { liberer(v); v._url = u; } else URL.revokeObjectURL(u); }); } catch (e) { h = `<p class="a-info">${esc(CF.compte.traduire(e).message)}</p>`; }
+    if (v._id === id) v.querySelector('.a-corps').innerHTML = h;
   }
-  function fermerApercu() { const z = $('#apercu'); vu = null; z.classList.add('sort'); clearTimeout(sortie); sortie = setTimeout(() => { z.hidden = true; z.innerHTML = ''; z.classList.remove('sort'); CF.liberer(); }, 170); if (avant && avant.isConnected) avant.focus(); }
+  function fermerApercu() { const v = actif.volet; vu = null; actif.volet = null; v._id = null; v.classList.add('sort'); setTimeout(() => retirer(v), 170); dessinerOnglets(); if (avant && avant.isConnected) avant.focus(); }
   $('#apercu').addEventListener('click', e => {
     const s = e.target.closest('[data-saut]'), a = e.target.closest('[data-act]');
     if (s) return apercu(s.dataset.saut, s.classList.contains('a-suiv') ? 1 : -1);
@@ -163,10 +235,11 @@
   /* ---------- Actions ---------- */
   async function agir(act, ids) {
     const l = ids.map(stock.get), x = l[0];
-    if (stock.lecture && !/^(aucun|ouvrir|exporter|drive|infos)$/.test(act)) return toast('Hors connexion : tu peux seulement consulter tes fichiers.');
+    if (stock.lecture && !/^(aucun|ouvrir|onglet|exporter|drive|infos)$/.test(act)) return toast('Hors connexion : tu peux seulement consulter tes fichiers.');
     if (act === 'aucun') return choisir([]);
     if (act === 'vider') { ids = stock.corbeille().map(y => y.id); act = 'effacer'; }
     if (act === 'ouvrir') return ouvrir(ids[0]);
+    if (act === 'onglet') return ouvrirOnglets(ids, true);
     if (act === 'favori') { const v = !l.every(y => y.favori); stock.favori(ids, v); rendre(); return toast(v ? 'Ajouté aux favoris' : 'Retiré des favoris'); }
     if (act === 'horsligne') {
       const v = !l.every(y => y.horsligne);
@@ -340,7 +413,17 @@
 
   /* ---------- Glisser-déposer ---------- */
   let glisse = null, prof = 0; const depot = CF.depot($('#depot'));
-  const cible = e => { const c = e.target.closest('[data-id],[data-aller]'); if (!c) return null; const id = c.dataset.id || c.dataset.aller; return id === 'racine' || (stock.get(id) || {}).dossier ? { c, id } : null; };
+  const cible = e => {
+    const c = e.target.closest('[data-id],[data-aller],.onglet');
+    // Élément venu d'un autre onglet : tout le dossier affiché l'accueille
+    if (!c) return glisse && e.target.closest('#contenu') && !vu && etat.vue === 'dossier' && !etat.q && glisse.every(id => stock.get(id).parent !== etat.dossier) ? { c: $('#principal'), id: etat.dossier } : null;
+    const o = c.classList.contains('onglet') && parId(Number(c.dataset.onglet)), s = o === actif ? { ...etat, vu } : o; if (o && (s.vu || s.q || s.vue !== 'dossier')) return null;
+    const id = o ? s.dossier : c.dataset.id || c.dataset.aller; return id === 'racine' || (stock.get(id) || {}).dossier ? { c, id } : null;
+  };
+  // Rester sur un onglet en glissant l'affiche
+  let attenteO = null, surO = null;
+  const survolOnglet = n => { if (n === surO) return; clearTimeout(attenteO); surO = n; if (n && !dlg.open) attenteO = setTimeout(() => activer(parId(Number(n.dataset.onglet))), 600); };
+  const finGlisse = () => { glisse = null; survolOnglet(null); nettoyer(); $$('.part').forEach(y => y.classList.remove('part')); };
   const nettoyer = () => { $$('.survol').forEach(x => x.classList.remove('survol')); $('#place').hidden = true; };
   // Ranger à la main : lâcher entre deux éléments. Le milieu d'un dossier sert à y entrer, ses bords à se placer à côté.
   const enLigne = el => el.classList.contains('ligne');
@@ -391,13 +474,15 @@
     document.body.append(f); e.dataTransfer.setDragImage(f, 20, 20);
     setTimeout(() => { f.remove(); if (glisse) $$('.el').forEach(y => y.classList.toggle('part', glisse.includes(y.dataset.id))); });
   });
-  document.addEventListener('dragend', () => { glisse = null; nettoyer(); $$('.part').forEach(y => y.classList.remove('part')); });
+  document.addEventListener('dragend', finGlisse);
+  // Si l'onglet a changé en route, l'élément de départ n'existe plus et « dragend » ne vient pas
+  document.addEventListener('pointermove', () => { if (glisse) finGlisse(); });
   const externe = e => !glisse && e.dataTransfer && [...e.dataTransfer.types].includes('Files');
   document.addEventListener('dragenter', e => { if (externe(e) && !$('#app').hidden && !vu && !$('#dlg').open) { prof++; const c = etat.vue === 'dossier' && etat.dossier !== 'racine' ? stock.get(etat.dossier).nom : 'Mes fichiers'; depot.ouvrir(c, e.dataTransfer.items.length); } });
   document.addEventListener('dragleave', e => { if (externe(e) && --prof <= 0) { prof = 0; depot.fermer(); } });
-  document.addEventListener('dragover', e => { e.preventDefault(); depot.bouger(e); nettoyer(); if (!glisse) return; const p = place(e); if (p) { e.dataTransfer.dropEffect = 'move'; return montrer(p); } const t = cible(e); const ok = t && !glisse.some(id => stock.estDans(t.id, id)); e.dataTransfer.dropEffect = ok ? 'move' : 'none'; if (ok) t.c.classList.add('survol'); });
+  document.addEventListener('dragover', e => { e.preventDefault(); depot.bouger(e); nettoyer(); survolOnglet(glisse || externe(e) ? e.target.closest('.onglet') : null); if (!glisse) return; const p = place(e); if (p) { e.dataTransfer.dropEffect = 'move'; return montrer(p); } const t = cible(e); const ok = t && !glisse.some(id => stock.estDans(t.id, id)); e.dataTransfer.dropEffect = ok ? 'move' : 'none'; if (ok) t.c.classList.add('survol'); });
   document.addEventListener('drop', async e => {
-    e.preventDefault(); prof = 0; depot.lacher(); nettoyer();
+    e.preventDefault(); prof = 0; depot.lacher(); nettoyer(); survolOnglet(null);
     if (glisse) { const p = place(e), t = !p && cible(e), g = glisse; glisse = null; if (p) return placer(g, p.id, p.apres); if (t && !g.some(id => stock.estDans(t.id, id))) deplacer(g, t.id); return; }
     if (externe(e) && !$('#app').hidden && !vu && !$('#dlg').open) {
       const p = ici();
@@ -428,7 +513,7 @@
     const ids = [...etat.choix], l = ids.map(stock.get), un = l.length === 1 && l[0], a = k => () => agir(k, ids);
     if (l[0].corbeille) return menu(x, y, [['restaurer', 'Restaurer', a('restaurer')], null, ['corbeille', 'Effacer définitivement', a('effacer'), 1]]);
     menu(x, y, [
-      un && ['oeil', 'Ouvrir', a('ouvrir')], un && (bureau || CF.MODE_DEMO) && CF.OUVRABLES.includes(ext(un.nom)) && ['lhe', ext(un.nom) === 'lhe' ? 'Ouvrir dans LaTeX Home Edition' : 'Ouvrir dans son logiciel', () => dansLogiciel(un.id)],
+      un && ['oeil', 'Ouvrir', a('ouvrir')], l.length < 13 && ['onglet', un ? 'Ouvrir dans un nouvel onglet' : `Ouvrir dans ${l.length} onglets`, a('onglet')], un && (bureau || CF.MODE_DEMO) && CF.OUVRABLES.includes(ext(un.nom)) && ['lhe', ext(un.nom) === 'lhe' ? 'Ouvrir dans LaTeX Home Edition' : 'Ouvrir dans son logiciel', () => dansLogiciel(un.id)],
       ['exporter', 'Exporter', a('exporter')], un && ['lien', un.partage ? 'Lien de partage…' : 'Partager par lien…', a('partager')], un && ['drive', 'Voir sur Google Drive', a('drive')], null,
       ['etoile', l.every(y => y.favori) ? 'Retirer des favoris' : 'Ajouter aux favoris', a('favori')], ['horsligne', l.every(y => y.horsligne) ? 'Ne plus garder hors ligne' : 'Garder hors ligne', a('horsligne')], null,
       un && un.dossier && ['palette', 'Personnaliser…', a('personnaliser')], un && ['crayon', 'Renommer', a('renommer')], ['deplacer', 'Déplacer…', a('deplacer')], ['copier', 'Créer une copie', a('copie')], un && voisinDe(un.id, -1) && ['haut', 'Placer avant', () => decaler(un.id, -1)], un && voisinDe(un.id, 1) && ['bas', 'Placer après', () => decaler(un.id, 1)], null,
@@ -439,7 +524,7 @@
   function menuMatiere(id, x, y) {
     const l = matieres().map(m => m.id), i = l.indexOf(id), a = k => () => agir(k, [id]);
     const bouger = d => () => { if (stock.lecture) return agir('ranger', [id]); l.splice(i, 1); l.splice(i + d, 0, id); stock.ranger(l); rendre(); };
-    menu(x, y, [['oeil', 'Ouvrir', a('ouvrir')], ['palette', 'Personnaliser…', a('personnaliser')], ['crayon', 'Renommer', a('renommer')], null,
+    menu(x, y, [['oeil', 'Ouvrir', a('ouvrir')], ['onglet', 'Ouvrir dans un nouvel onglet', a('onglet')], ['palette', 'Personnaliser…', a('personnaliser')], ['crayon', 'Renommer', a('renommer')], null,
       i > 0 && ['haut', 'Monter', bouger(-1)], i < l.length - 1 && ['bas', 'Descendre', bouger(1)], ['dossierPlus', 'Nouvelle matière', nouvelleMatiere], null,
       ['exporter', 'Exporter', a('exporter')], ['corbeille', 'Supprimer', a('jeter'), 1]].filter(e => e !== false));
   }
@@ -505,8 +590,18 @@
   }
 
   /* ---------- Souris et clavier ---------- */
+  // Molette, ou Ctrl + clic dans la colonne : ouvrir dans un nouvel onglet, sans quitter celui-ci
+  function versOnglet(e, s) {
+    const b = e.target.closest(s); if (!b || e.target.closest('.onglet')) return false;
+    if (b.dataset.vue || b.dataset.aller === 'racine') ajouterOnglet(neuf({ vue: b.dataset.vue || 'dossier' })); else ouvrirOnglets([b.dataset.id || b.dataset.aller || b.dataset.voir]);
+    return true;
+  }
+  document.addEventListener('mousedown', e => { if (e.button === 1 && e.target.closest('#app')) e.preventDefault(); });
+  document.addEventListener('auxclick', e => { if (e.button === 1) versOnglet(e, '.el,[data-voir],[data-aller],[data-vue]'); });
+  $('#o-plus').onclick = nouvelOnglet;
   document.addEventListener('click', e => {
     const d = s => e.target.closest(s); let b;
+    if ((e.ctrlKey || e.metaKey) && versOnglet(e, '[data-voir],[data-aller],[data-vue]')) return;
     if ((b = d('[data-vue]'))) return vue(b.dataset.vue);
     if ((b = d('[data-aller]'))) return aller(b.dataset.aller);
     if (d('#stockage')) return vue('lourds');
@@ -530,6 +625,7 @@
   });
   document.addEventListener('dblclick', e => { const b = e.target.closest('.el'); if (b && !e.target.closest('button,.coche')) ouvrir(b.dataset.id); });
   document.addEventListener('contextmenu', e => {
+    const ong = e.target.closest('.onglet'); if (ong) { e.preventDefault(); const r = ong.getBoundingClientRect(); return menuOnglet(parId(Number(ong.dataset.onglet)), e.clientX || r.left, e.clientY || r.bottom); }
     if ($('#app').hidden || vu || e.target.closest('input')) return;
     const m = e.target.closest('#nav [data-aller]');
     if (m || e.target.closest('#nav h3')) {
@@ -542,8 +638,9 @@
   });
   document.addEventListener('keydown', e => {
     if ($('#app').hidden || dlg.open) return;
+    const to = CF.touche(e); if (to) { e.preventDefault(); return toucheOnglet(to); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (vu) fermerApercu(); return $('#q').select(); }
-    if (vu) { if (e.key === 'Escape') fermerApercu(); if (e.key === 'ArrowLeft') { const b = $('.a-prec'); b && b.click(); } if (e.key === 'ArrowRight') { const b = $('.a-suiv'); b && b.click(); } return; }
+    if (vu) { const s = { ArrowLeft: '.a-prec', ArrowRight: '.a-suiv' }[e.key], b = s && actif.volet.querySelector(s); if (b) b.click(); if (e.key === 'Escape') { if (!$('#menu-contexte').hidden) return fermerMenu(); fermerApercu(); } return; }
     if (e.key === 'Escape') { if (!$('#menu-contexte').hidden) return fermerMenu(); if (document.activeElement === $('#q') && etat.q) { $('#q').value = ''; etat.q = ''; return rendre(); } if (etat.choix.size) return choisir([]); return; }
     if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) || !$('#menu-contexte').hidden) return;
     const el = e.target.closest('.el'), ids = etat.choix.size ? [...etat.choix] : el ? [el.dataset.id] : [];
@@ -555,7 +652,7 @@
       if (k === 'v' && presse) { e.preventDefault(); return coller(); }
       if (k === 'z' && defaire) { e.preventDefault(); return defaire(); }
     }
-    if (e.key === 'Enter' && el) { e.preventDefault(); return ouvrir(el.dataset.id); }
+    if (e.key === 'Enter' && el) { e.preventDefault(); return e.ctrlKey || e.metaKey ? ouvrirOnglets([el.dataset.id]) : ouvrir(el.dataset.id); }
     if (e.key === ' ' && el) { e.preventDefault(); const s = new Set(etat.choix); s.has(el.dataset.id) ? s.delete(el.dataset.id) : s.add(el.dataset.id); return choisir(s, el.dataset.id); }
     if (e.key === 'Delete' && ids.length) return agir(etat.vue === 'corbeille' && !etat.q ? 'effacer' : 'jeter', ids);
     if (e.key === 'F2' && ids.length === 1 && etat.vue !== 'corbeille') return agir('renommer', ids);
@@ -593,7 +690,7 @@
         };
       } });
   }
-  const raccourcis = () => dialogue({ titre: 'Raccourcis clavier', ok: 'Fermer', seul: true, html: `<dl class="infos touches">${[['Ctrl K', 'Rechercher'], ['Entrée', 'Ouvrir'], ['F2', 'Renommer'], ['Suppr', 'Mettre à la corbeille'], ['Ctrl A', 'Tout sélectionner'], ['Glisser', 'Depuis un espace vide : encadrer des fichiers. Avec Ctrl, compléter la sélection'], ['Ctrl C', 'Copier'], ['Ctrl X', 'Couper'], ['Ctrl V', 'Coller'], ['Ctrl Z', 'Annuler la dernière action'], ['Retour arrière', 'Dossier parent'], ['← →', 'Fichier précédent ou suivant, dans l\'aperçu'], ['Échap', 'Fermer']].map(([k, t]) => `<dt><kbd>${k}</kbd></dt><dd>${t}</dd>`).join('')}</dl>` });
+  const raccourcis = () => dialogue({ titre: 'Raccourcis clavier', ok: 'Fermer', seul: true, html: `<dl class="infos touches">${[['Ctrl K', 'Rechercher'], ['Entrée', 'Ouvrir'], ['Ctrl T', 'Nouvel onglet'], ['Ctrl W', 'Fermer l\'onglet'], ['Ctrl Tab', 'Onglet suivant (avec Maj, précédent)'], ['Ctrl Maj T', 'Rouvrir le dernier onglet fermé'], ['Molette', 'Cliquer avec la molette : ouvrir dans un nouvel onglet'], ['F2', 'Renommer'], ['Suppr', 'Mettre à la corbeille'], ['Ctrl A', 'Tout sélectionner'], ['Glisser', 'Depuis un espace vide : encadrer des fichiers. Avec Ctrl, compléter la sélection'], ['Ctrl C', 'Copier'], ['Ctrl X', 'Couper'], ['Ctrl V', 'Coller'], ['Ctrl Z', 'Annuler la dernière action'], ['Retour arrière', 'Dossier parent'], ['← →', 'Fichier précédent ou suivant, dans l\'aperçu'], ['Échap', 'Fermer']].map(([k, t]) => `<dt><kbd>${k}</kbd></dt><dd>${t}</dd>`).join('')}</dl>` });
   const auto = matchMedia('(prefers-color-scheme: dark)');
 
   /* Mise à jour prête : compte à rebours, en pause tant que quelque chose est en cours */
@@ -612,11 +709,12 @@
     dire(); clearInterval(compteur);
     compteur = setInterval(() => {
       const saisie = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && document.activeElement.value;
-      reste = libre() && calme() && !saisie ? reste - 1 : 10;
+      reste = libre() && calme() && onglets.length < 2 && !saisie ? reste - 1 : 10;
       if (reste < 1) installerMaj(); else dire();
     }, 1000);
   }
-  const ecran = z => ['#connexion', '#attente', '#app'].forEach(s => { $(s).hidden = s !== z; });
+  const ecran = z => { ['#connexion', '#attente', '#app'].forEach(s => { $(s).hidden = s !== z; }); if (z === '#connexion') viderOnglets(); };
+  const reprendre = () => { if (etat.dossier !== 'racine' && !stock.get(etat.dossier)) etat.dossier = 'racine'; ecran('#app'); rendre(); entree(); };
   function attendre(t, erreur) { $('#attente-txt').textContent = t; $('#attente-act').hidden = !erreur; $('#attente').classList.toggle('charge', !erreur); ecran('#attente'); }
   const refuser = t => { const z = $('#err-connexion'); z.className = 'erreur'; z.textContent = t; z.hidden = false; };
   async function sortir() {
@@ -625,16 +723,16 @@
     envois.vider(); CF.vignettes.oublier(); ecran('#connexion');
   }
   async function entrer() {
-    if (CF.MODE_DEMO) { ecran('#app'); return aller('racine'); }
+    if (CF.MODE_DEMO) return reprendre();
     attendre('Ouverture de tes fichiers…');
     try {
       await CF.compte.jeton(); await stock.charger(); stock.lecture = false;
-      ecran('#app'); aller('racine');
+      reprendre();
       if (bureau) for (const id of await bureau.copiesModifiees()) await reprendreCopie(id);
     } catch (er) {
       const e = CF.compte.traduire(er);
       if (e.code === 'CPGE_REFUS' || e.code === 'CPGE_SESSION') { await CF.compte.deconnecter(); if (e.code === 'CPGE_REFUS') await stock.oublier(); ecran('#connexion'); return refuser(e.message); }
-      if (e.code === 'RESEAU' && await stock.ouvrirHorsLigne()) { ecran('#app'); aller('racine'); return toast('Hors connexion : tes fichiers gardés hors ligne restent lisibles.'); }
+      if (e.code === 'RESEAU' && await stock.ouvrirHorsLigne()) { reprendre(); return toast('Hors connexion : tes fichiers gardés hors ligne restent lisibles.'); }
       attendre(e.message, true);
     }
   }
@@ -654,7 +752,7 @@
 
   stock.surErreur(e => { rendre(); toast('Changement non enregistré : ' + CF.compte.traduire(e).message); setTimeout(rendre, 1500); });
   const calme = () => !vu && !dlg.open && $('#menu-contexte').hidden && !etat.choix.size;
-  stock.surMaj(() => { if (etat.vue === 'dossier' && etat.dossier !== 'racine' && !stock.get(etat.dossier)) etat.dossier = 'racine'; if (!$('#app').hidden) rendre(); });
+  stock.surMaj(() => { if (etat.vue === 'dossier' && etat.dossier !== 'racine' && !stock.get(etat.dossier)) etat.dossier = 'racine'; if (vu && !stock.get(vu)) fermerApercu(); if (!$('#app').hidden) rendre(); });
   addEventListener('focus', () => { if (!$('#app').hidden && calme() && !envois.actif()) stock.actualiser(6e4); });
   addEventListener('online', () => { if (stock.lecture && !$('#app').hidden) { if (vu) fermerApercu(); entrer(); } });
   addEventListener('beforeunload', e => { if (!CF.MODE_DEMO && (envois.actif() || stock.occupe())) e.preventDefault(); });
@@ -662,8 +760,12 @@
     bureau.surCopie(reprendreCopie);
     bureau.version().then(v => { version = v; });
     bureau.surMaj(majRecue);
+    bureau.surTouche(toucheOnglet);
   }
 
+  viderOnglets(); $('#o-plus').innerHTML = icone('plus', 17);
+  // Un clic dans un PDF ne parvient pas à la page : il ferme quand même le menu
+  addEventListener('blur', () => { if (document.activeElement && document.activeElement.tagName === 'IFRAME') fermerMenu(); });
   if (bureau) document.body.classList.add('bureau', bureau.plateforme);
   $('#menu').innerHTML = icone('menu'); $('#ico-recherche').innerHTML = icone('recherche', 18); $('#nouveau').innerHTML = icone('plus') + '<span>Nouveau</span>';
   appliquer(); auto.onchange = appliquer;

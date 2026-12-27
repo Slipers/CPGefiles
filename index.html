@@ -25,6 +25,7 @@
 </section>
 
 <div id="app" hidden>
+  <div id="onglets"><div class="o-liste" role="tablist" aria-label="Onglets"></div><button class="ico" id="o-plus" aria-label="Nouvel onglet" title="Nouvel onglet (Ctrl T)"></button></div>
   <header id="haut">
     <button class="ico" id="menu" aria-label="Ouvrir le menu"></button>
     <button class="marque" data-aller="racine" title="Page principale" aria-label="CPGefiles, page principale"><img src="build/logo.svg" alt="" width="30" height="30"><span>CPGefiles</span></button>
@@ -54,7 +55,7 @@
 <div id="toast" role="status" hidden></div>
 <div id="maj" role="status" hidden></div>
 <dialog id="dlg"></dialog>
-<section id="apercu" role="dialog" aria-modal="true" aria-label="Aperçu" hidden></section>
+<section id="apercu" class="volets" aria-label="Aperçu" hidden></section>
 <input type="file" id="choix-fichiers" multiple hidden>
 <input type="file" id="choix-dossier" webkitdirectory hidden>
 
@@ -71,6 +72,7 @@
 <script src="js/vignettes.js"></script>
 <script src="js/cadre.js"></script>
 <script src="js/depot.js"></script>
+<script src="js/onglets.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -11,7 +11,12 @@ w.on('pageerror', e => erreurs.push(e.message));
 await w.click('button[type=submit]', { timeout: 20000 });
 v('8 matières affichées', await w.locator('.matiere').count() === 8);
 v('pont avec le système', await w.evaluate(() => cpgeBureau.version()) === process.env.VERSION);
-v('place des boutons de la fenêtre', await w.evaluate(() => document.querySelector('#compte').getBoundingClientRect().right <= navigator.windowControlsOverlay.getTitlebarAreaRect().right));
+// Même avec beaucoup d'onglets, la barre s'arrête avant les boutons de la fenêtre, et le reste passe en dessous
+for (let i = 0; i < 20; i++) await w.click('#o-plus');
+v('place des boutons de la fenêtre', await w.evaluate(() => { const r = navigator.windowControlsOverlay.getTitlebarAreaRect(), p = s => document.querySelector(s).getBoundingClientRect(); return p('#o-plus').right <= r.right && p('#haut').top >= r.bottom; }));
+for (let i = 0; i < 20; i++) await a.evaluate(({ BrowserWindow }) => { const c = BrowserWindow.getAllWindows()[0].webContents; for (const type of ['keyDown', 'keyUp']) c.sendInputEvent({ type, keyCode: 'W', modifiers: ['control'] }); });
+await w.waitForFunction(() => document.querySelectorAll('.onglet').length === 1);
+v('onglets fermés au clavier, la fenêtre reste', await w.locator('.matiere').count() === 8);
 await w.click('#nav button:has-text("Anglais")');
 await w.setInputFiles('#choix-fichiers', { name: 'essai.txt', mimeType: 'text/plain', buffer: Buffer.from('bonjour') });
 await w.waitForSelector('.ligne:has-text("essai.txt")', { timeout: 15000 });
