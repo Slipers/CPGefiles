@@ -5,7 +5,7 @@
   const bureau = window.cpgeBureau || null;
   const memo = (k, v) => { try { if (v === undefined) return localStorage.getItem('cpge-' + k); localStorage.setItem('cpge-' + k, v); } catch (e) { return null; } };
 
-  const etat = { vue: 'dossier', dossier: 'racine', q: '', filtre: '', choix: new Set(), ancre: null, affichage: memo('affichage') || 'liste', tri: 'nom', sens: 1 };
+  const etat = { vue: 'dossier', dossier: 'racine', q: '', filtre: '', choix: new Set(), ancre: null, affichage: memo('affichage') || 'liste', tri: 'perso', sens: 1 };
   const VUES = {
     dossier: ['Mes fichiers', 'dossier'], recents: ['Récents', 'recent'], favoris: ['Favoris', 'etoile'],
     horsligne: ['Hors ligne', 'horsligne'], corbeille: ['Corbeille', 'corbeille'], lourds: ['Espace utilisé', ''],
@@ -32,10 +32,13 @@
   function trier(l) {
     if (/recents|lourds/.test(etat.vue) && !etat.q) return l;
     const c = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' });
-    const val = { nom: (a, b) => (etat.sens > 0 && rang(a) - rang(b)) || c.compare(a.nom, b.nom), date: (a, b) => a.date - b.date, taille: (a, b) => a.taille - b.taille }[etat.tri];
+    const tri = triVu(); if (tri === 'perso') return l.slice().sort((a, b) => rang(a) - rang(b) || (b.dossier - a.dossier) || c.compare(a.nom, b.nom));
+    const val = { nom: (a, b) => c.compare(a.nom, b.nom), date: (a, b) => a.date - b.date, taille: (a, b) => a.taille - b.taille }[tri];
     return l.slice().sort((a, b) => (b.dossier - a.dossier) || etat.sens * val(a, b) || c.compare(a.nom, b.nom));
   }
   const rang = x => x.ordre ?? 1e6;
+  // « Mon ordre » n'a de sens que dans un dossier ; l'accueil le suit toujours
+  const triVu = () => etat.q || etat.vue !== 'dossier' ? (etat.tri === 'perso' ? 'nom' : etat.tri) : etat.dossier === 'racine' ? 'perso' : etat.tri;
   const matieres = () => stock.enfants('racine').filter(x => x.dossier).sort((a, b) => rang(a) - rang(b) || a.nom.localeCompare(b.nom, 'fr'));
   const icoDe = x => x.dossier ? dossier(x.couleur, x.signe) : fichier(x.nom);
   const ou = x => { const c = stock.chemin(x.id).slice(0, -1); return c.length ? c.map(y => y.nom).join(' / ') : 'Mes fichiers'; };
@@ -73,7 +76,7 @@
   }
   function corps(l, avecOu) {
     if (etat.affichage === 'grille') return `<div class="grille">${l.map(x => `<div class="tuile el" tabindex="0" role="button" data-id="${x.id}" draggable="true">${vignette(x)}<div class="t-bas"><b title="${esc(x.nom)}">${esc(x.nom)}</b>${boutonPlus(x)}<small>${x.dossier ? pl(stock.compte(x.id), 'fichier') : quand(x.date)} ${marques(x)}</small></div></div>`).join('')}</div>`;
-    const tete = (k, t) => `<button data-tri="${k}" class="${etat.tri === k ? 'actif' : ''}">${t}${etat.tri === k ? `<span>${etat.sens > 0 ? '↑' : '↓'}</span>` : ''}</button>`;
+    const tri = triVu(), tete = (k, t) => `<button data-tri="${k}" class="${tri === k ? 'actif' : ''}">${t}${tri === k ? `<span>${etat.sens > 0 ? '↑' : '↓'}</span>` : ''}</button>`;
     return `<div class="liste${avecOu ? ' avec-ou' : ''}"><div class="ligne tete">${tete('nom', 'Nom')}${avecOu ? '<span class="ou">Emplacement</span>' : ''}${tete('date', 'Modifié')}${tete('taille', 'Taille')}<span></span></div>
       ${l.map(x => `<div class="ligne el" tabindex="0" role="button" data-id="${x.id}" draggable="true"><span class="nom"><span class="coche">${icone('check', 14)}</span>${icoDe(x)}<b title="${esc(x.nom)}">${esc(x.nom)}</b>${marques(x)}</span>${avecOu ? `<span class="ou">${esc(ou(x))}</span>` : ''}<span class="date">${quand(x.date)}</span><span class="taille">${x.dossier ? pl(stock.compte(x.id), 'fichier') : taille(x.taille)}</span>${boutonPlus(x)}</div>`).join('')}</div>`;
   }
@@ -197,10 +200,10 @@
     }
   }
   function deplacer(ids, vers) {
-    const origine = ids.map(id => [id, stock.get(id).parent]), faits = stock.deplacer(ids, vers);
+    const origine = ids.map(id => [id, stock.get(id).parent, stock.get(id).ordre]), faits = stock.deplacer(ids, vers);
     etat.choix.clear(); rendre();
     if (!faits.length) return toast('Déjà à cet endroit.');
-    toast(`${pl(faits.length, 'élément déplacé', 'éléments déplacés')} vers « ${vers === 'racine' ? 'Mes fichiers' : stock.get(vers).nom} »`, () => { origine.filter(o => faits.includes(o[0])).forEach(([id, p]) => stock.deplacer([id], p)); rendre(); });
+    toast(`${pl(faits.length, 'élément déplacé', 'éléments déplacés')} vers « ${vers === 'racine' ? 'Mes fichiers' : stock.get(vers).nom} »`, () => { origine.filter(o => faits.includes(o[0])).forEach(([id, p, o]) => { stock.deplacer([id], p); stock.fixer([[id, o]]); }); rendre(); });
   }
   /* Copier, couper, coller */
   let presse = null;
@@ -338,7 +341,46 @@
   /* ---------- Glisser-déposer ---------- */
   let glisse = null, prof = 0; const depot = CF.depot($('#depot'));
   const cible = e => { const c = e.target.closest('[data-id],[data-aller]'); if (!c) return null; const id = c.dataset.id || c.dataset.aller; return id === 'racine' || (stock.get(id) || {}).dossier ? { c, id } : null; };
-  const nettoyer = () => { $$('.survol').forEach(x => x.classList.remove('survol')); };
+  const nettoyer = () => { $$('.survol').forEach(x => x.classList.remove('survol')); $('#place').hidden = true; };
+  // Ranger à la main : lâcher entre deux éléments. Le milieu d'un dossier sert à y entrer, ses bords à se placer à côté.
+  const enLigne = el => el.classList.contains('ligne');
+  function place(e) {
+    if (etat.q || etat.vue !== 'dossier' || triVu() !== 'perso' || !e.target.closest('#contenu') || e.target.closest('.carte-r')) return null;
+    const x = e.clientX, y = e.clientY, accueil = etat.dossier === 'racine';
+    let el = null, r, d = 24;
+    // Le plus proche, pour que l'espace entre deux éléments compte aussi
+    $$('#contenu .el').forEach(c => { const q = c.getBoundingClientRect(), v = Math.hypot(Math.max(q.left - x, 0, x - q.right), Math.max(q.top - y, 0, y - q.bottom)); if (v < d) { d = v; el = c; r = q; } });
+    if (!el || glisse.includes(el.dataset.id)) return null;
+    const n = stock.get(el.dataset.id); if (accueil && glisse.some(id => !!stock.get(id).dossier !== !!n.dossier)) return null;   // l'accueil sépare dossiers et fichiers
+    const f = enLigne(el) ? (y - r.top) / r.height : (x - r.left) / r.width;
+    if (n.dossier && f > .25 && f < .75) return null;
+    const apres = f >= .5, l = etat.ordre.filter(id => !glisse.includes(id)), i = l.indexOf(n.id) + apres, t = etat.ordre.indexOf(glisse[0]);
+    const fixe = l.slice(0, i).concat(etat.ordre.filter(id => glisse.includes(id)), l.slice(i)).every((id, k) => id === etat.ordre[k]);
+    return t < 0 ? null : { el, r, id: n.id, apres, fixe };
+  }
+  function montrer({ el, r, apres, fixe }) {
+    const b = $('#place'), h = enLigne(el), e = h ? 0 : parseFloat(getComputedStyle(el.parentNode).columnGap) / 2 || 8, v = h ? (apres ? r.bottom : r.top) : (apres ? r.right + e : r.left - e);
+    if (fixe) return;   // déjà à cet endroit
+    b.className = h ? 'h' : 'v'; b.style.cssText = h ? `left:${r.left}px;top:${v - 2}px;width:${r.width}px` : `left:${v - 2}px;top:${r.top}px;height:${r.height}px`; b.hidden = false;
+  }
+  function placer(ids, voisin, apres) {
+    const bouges = etat.ordre.filter(id => ids.includes(id)), l = etat.ordre.filter(id => !bouges.includes(id)); l.splice(l.indexOf(voisin) + apres, 0, ...bouges);
+    if (l.every((id, i) => id === etat.ordre[i])) return;
+    const anciens = stock.placer(l, bouges); etat.choix.clear(); glisser(rendre); toast('Ordre enregistré', () => { stock.fixer(anciens); glisser(rendre); });
+  }
+  // Chaque élément rejoint sa nouvelle place en glissant
+  function glisser(f) {
+    const ou = () => new Map($$('#contenu .el').map(c => [c.dataset.id, c])), avant = new Map([...ou()].map(([id, c]) => [id, c.getBoundingClientRect()])); f();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    ou().forEach((c, id) => { const a = avant.get(id), b = c.getBoundingClientRect(); if (a && (a.left !== b.left || a.top !== b.top)) c.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)' }); });
+  }
+  // Même chose sans la souris : un cran avant ou après
+  function decaler(id, d) {
+    const voisin = etat.ordre[etat.ordre.indexOf(id) + d];
+    if (stock.lecture) return agir('ranger', [id]);
+    placer([id], voisin, d > 0);
+  }
+  const voisinDe = (id, d) => { if (etat.q || etat.vue !== 'dossier' || triVu() !== 'perso') return false; const v = stock.get(etat.ordre[etat.ordre.indexOf(id) + d]); return !!v && (etat.dossier !== 'racine' || !!v.dossier === !!stock.get(id).dossier); };
   document.addEventListener('dragstart', e => {
     const el = e.target.closest && e.target.closest('.el'); if (!el) return;
     const id = el.dataset.id; if (!etat.choix.has(id)) choisir([id], id);
@@ -353,10 +395,10 @@
   const externe = e => !glisse && e.dataTransfer && [...e.dataTransfer.types].includes('Files');
   document.addEventListener('dragenter', e => { if (externe(e) && !$('#app').hidden && !vu && !$('#dlg').open) { prof++; const c = etat.vue === 'dossier' && etat.dossier !== 'racine' ? stock.get(etat.dossier).nom : 'Mes fichiers'; depot.ouvrir(c, e.dataTransfer.items.length); } });
   document.addEventListener('dragleave', e => { if (externe(e) && --prof <= 0) { prof = 0; depot.fermer(); } });
-  document.addEventListener('dragover', e => { e.preventDefault(); depot.bouger(e); nettoyer(); if (!glisse) return; const t = cible(e); const ok = t && !glisse.some(id => stock.estDans(t.id, id)); e.dataTransfer.dropEffect = ok ? 'move' : 'none'; if (ok) t.c.classList.add('survol'); });
+  document.addEventListener('dragover', e => { e.preventDefault(); depot.bouger(e); nettoyer(); if (!glisse) return; const p = place(e); if (p) { e.dataTransfer.dropEffect = 'move'; return montrer(p); } const t = cible(e); const ok = t && !glisse.some(id => stock.estDans(t.id, id)); e.dataTransfer.dropEffect = ok ? 'move' : 'none'; if (ok) t.c.classList.add('survol'); });
   document.addEventListener('drop', async e => {
     e.preventDefault(); prof = 0; depot.lacher(); nettoyer();
-    if (glisse) { const t = cible(e), g = glisse; glisse = null; if (t && !g.some(id => stock.estDans(t.id, id))) deplacer(g, t.id); return; }
+    if (glisse) { const p = place(e), t = !p && cible(e), g = glisse; glisse = null; if (p) return placer(g, p.id, p.apres); if (t && !g.some(id => stock.estDans(t.id, id))) deplacer(g, t.id); return; }
     if (externe(e) && !$('#app').hidden && !vu && !$('#dlg').open) {
       const p = ici();
       try { const d = await CF.deposes(e.dataTransfer); await importer(d.liste, d.dossiers, p); } catch (er) { toast(CF.compte.traduire(er).message); }
@@ -389,7 +431,7 @@
       un && ['oeil', 'Ouvrir', a('ouvrir')], un && (bureau || CF.MODE_DEMO) && CF.OUVRABLES.includes(ext(un.nom)) && ['lhe', ext(un.nom) === 'lhe' ? 'Ouvrir dans LaTeX Home Edition' : 'Ouvrir dans son logiciel', () => dansLogiciel(un.id)],
       ['exporter', 'Exporter', a('exporter')], un && ['lien', un.partage ? 'Lien de partage…' : 'Partager par lien…', a('partager')], un && ['drive', 'Voir sur Google Drive', a('drive')], null,
       ['etoile', l.every(y => y.favori) ? 'Retirer des favoris' : 'Ajouter aux favoris', a('favori')], ['horsligne', l.every(y => y.horsligne) ? 'Ne plus garder hors ligne' : 'Garder hors ligne', a('horsligne')], null,
-      un && un.dossier && ['palette', 'Personnaliser…', a('personnaliser')], un && ['crayon', 'Renommer', a('renommer')], ['deplacer', 'Déplacer…', a('deplacer')], ['copier', 'Créer une copie', a('copie')], null,
+      un && un.dossier && ['palette', 'Personnaliser…', a('personnaliser')], un && ['crayon', 'Renommer', a('renommer')], ['deplacer', 'Déplacer…', a('deplacer')], ['copier', 'Créer une copie', a('copie')], un && voisinDe(un.id, -1) && ['haut', 'Placer avant', () => decaler(un.id, -1)], un && voisinDe(un.id, 1) && ['bas', 'Placer après', () => decaler(un.id, 1)], null,
       un && !un.dossier && ['recent', 'Anciennes versions…', a('versions')], un && ['info', 'Informations', a('infos')], ['corbeille', 'Supprimer', a('jeter'), 1],
     ].filter(i => i !== false));
   }
@@ -468,11 +510,12 @@
     if ((b = d('[data-vue]'))) return vue(b.dataset.vue);
     if ((b = d('[data-aller]'))) return aller(b.dataset.aller);
     if (d('#stockage')) return vue('lourds');
-    if ((b = d('#trier'))) { const r = b.getBoundingClientRect(), t = (k, n) => [etat.tri === k ? 'check' : 'rien', n, () => { etat.tri = k; etat.sens = k === 'nom' ? 1 : -1; rendre(); }], o = (v, n) => [etat.sens === v ? 'check' : 'rien', n, () => { etat.sens = v; rendre(); }]; return menu(r.right - 270, r.bottom + 4, [t('nom', 'Nom'), t('date', 'Date de modification'), t('taille', 'Taille'), null, o(1, 'Croissant'), o(-1, 'Décroissant')]); }
+    if ((b = d('#trier'))) { const r = b.getBoundingClientRect(), t = (k, n) => [triVu() === k ? 'check' : 'rien', n, () => { etat.tri = k; etat.sens = /nom|perso/.test(k) ? 1 : -1; rendre(); }], perso = triVu() === 'perso', places = perso && stock.enfants(etat.dossier).filter(x => x.ordre !== undefined), o = (v, n) => [etat.sens === v ? 'check' : 'rien', n, () => { etat.sens = v; rendre(); }]; return menu(r.right - 270, r.bottom + 4, [...(etat.q || etat.vue !== 'dossier' ? [] : [t('perso', 'Mon ordre')]), t('nom', 'Nom'), t('date', 'Date de modification'), t('taille', 'Taille'),
+      ...(!perso ? [null, o(1, 'Croissant'), o(-1, 'Décroissant')] : places.length && !stock.lecture ? [null, ['restaurer', 'Remettre par nom', () => { const l = places.map(x => [x.id, x.ordre]); stock.fixer(l.map(x => [x[0], undefined])); glisser(rendre); toast('Rangé par nom', () => { stock.fixer(l); glisser(rendre); }); }]] : [])]); }
     if (d('[data-importer]')) return $('#choix-fichiers').click();
     if ((b = d('[data-voir]'))) return apercu(b.dataset.voir);
     if ((b = d('[data-plus]'))) { const r = b.getBoundingClientRect(); return menuElement(b.dataset.plus, r.right - 230, r.bottom + 4); }
-    if ((b = d('[data-tri]'))) { if (etat.tri === b.dataset.tri) etat.sens *= -1; else { etat.tri = b.dataset.tri; etat.sens = b.dataset.tri === 'nom' ? 1 : -1; } return rendre(); }
+    if ((b = d('[data-tri]'))) { if (triVu() === b.dataset.tri) { etat.tri = b.dataset.tri; etat.sens *= -1; } else { etat.tri = b.dataset.tri; etat.sens = b.dataset.tri === 'nom' ? 1 : -1; } return rendre(); }
     if ((b = d('[data-aff]'))) { etat.affichage = b.dataset.aff; memo('affichage', etat.affichage); return rendre(); }
     if ((b = d('[data-filtre]'))) { etat.filtre = b.dataset.filtre; return rendre(); }
     if ((b = d('#barre [data-act]'))) return agir(b.dataset.act, [...etat.choix]);

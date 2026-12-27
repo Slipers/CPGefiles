@@ -11,7 +11,8 @@
   const quand = d => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
   const pl = (n, s, p) => n + ' ' + (n > 1 ? (p || s + 's') : s);
   const rang = x => x.ordre ?? 1e6, ordre = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' });
-  const trier = l => l.slice().sort((a, b) => (b.dossier - a.dossier) || rang(a) - rang(b) || ordre.compare(a.nom, b.nom));
+  // L'ordre choisi dans l'application ; une recherche mélange plusieurs dossiers, il n'y compte pas
+  const trier = l => l.slice().sort((a, b) => (!q && rang(a) - rang(b)) || (b.dossier - a.dossier) || ordre.compare(a.nom, b.nom));
   const ou = x => stock.chemin(x.id).slice(0, -1).map(y => y.nom).join(' / ') || 'Mes fichiers';
   let tt; const toast = t => { const z = $('#toast'); z.textContent = t; z.hidden = false; clearTimeout(tt); tt = setTimeout(() => { z.hidden = true; }, 4500); };
 
