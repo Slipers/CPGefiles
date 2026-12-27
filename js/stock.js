@@ -159,12 +159,24 @@
     async contenuVersion(id, v) { return (await CF.drive.telechargerVersion(id, v)).blob(); },
     async partager(id, v) { if (!demo) await (v ? CF.drive.partager(id) : CF.drive.neplusPartager(id)); get(id).partage = v; photo(); },
     ranger(ids) { ids.forEach((id, i) => { const x = get(id); if (x.ordre === i) return; x.ordre = i; distant(() => CF.drive.modifier(id, { appProperties: { ordre: String(i) } })); }); },
+    // Place les éléments « bouges » là où ils sont dans « ids », la liste voulue du dossier. Ne modifie que
+    // le nécessaire : un rang entre ceux des deux voisins. Ce qui n'a pas de rang reste à la suite, par nom.
+    placer(ids, bouges) {
+      const rang = id => id && get(id).ordre, i = ids.findIndex(id => bouges.includes(id)), n = bouges.length, avant = ids[i - 1], b = rang(ids[i + n]);
+      let a = rang(avant), l;
+      if (!avant) a = b === undefined ? -1 : b - n - 1;
+      if (a !== undefined && (b === undefined || (b - a) / (n + 1) > 1e-6)) { const pas = b === undefined ? 1 : (b - a) / (n + 1); l = ids.slice(i, i + n).map((id, k) => [id, a + pas * (k + 1)]); }
+      else { let fin = i + n; while (rang(ids[fin]) !== undefined) fin++; l = ids.slice(0, fin).map((id, k) => [id, k]); }
+      const anciens = l.map(([id]) => [id, get(id).ordre]); CF.stock.fixer(l); return anciens;
+    },
+    fixer(l) { l.forEach(([id, o]) => { const x = get(id); if (!x || x.ordre === o) return; x.ordre = o; distant(() => CF.drive.modifier(id, { appProperties: { ordre: o === undefined ? null : String(o) } })); }); },
     renommer(id, nom) { const x = get(id); x.nom = nomLibre(nom, x.parent, id); const v = x.nom; distant(() => CF.drive.modifier(id, { name: v })); return x; },
     deplacer(ids, parent) {
       return ids.filter(id => {
         const x = get(id); if (x.parent === parent || estDans(parent, id)) return false;
         x.nom = nomLibre(x.nom, parent, id); const de = x.reel || vrai(x.parent), v = x.nom; x.parent = parent; x.reel = vrai(parent);
-        distant(() => CF.drive.modifier(id, { name: v }, { addParents: vrai(parent), removeParents: de })); return true;
+        const corps = { name: v }; if (x.ordre !== undefined) { x.ordre = undefined; corps.appProperties = { ordre: null }; }   // sa place valait pour l'ancien dossier
+        distant(() => CF.drive.modifier(id, corps, { addParents: vrai(parent), removeParents: de })); return true;
       });
     },
     favori(ids, v) { ids.forEach(id => { get(id).favori = v; distant(() => CF.drive.modifier(id, { starred: v })); }); },
