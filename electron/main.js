@@ -121,6 +121,7 @@ autoUpdater.on('update-downloaded', i => { prete = i.version; direMaj({ etat: 'p
 autoUpdater.on('error', () => { if (!prete) direMaj({ etat: 'rien' }); });   // hors ligne : nouvel essai plus tard
 function chercherMaj() { if (app.isPackaged && !prete) autoUpdater.checkForUpdates().catch(() => {}); }
 // Seul lien externe permis : ouvrir un de ses fichiers sur drive.google.com
+gerer('ouvrir-mnemo', () => shell.openExternal('https://slipers.github.io/CPGefiles/mnemo/'));
 gerer('ouvrir-drive', u => { if (/^https:\/\/drive\.google\.com\/(drive\/folders|file\/d)\/[\w-]+(\/view)?$/.test(u)) return shell.openExternal(u); });
 gerer('version', () => app.getVersion());
 gerer('installer-maj', () => { if (prete) autoUpdater.quitAndInstall(true, true); });

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>mnemo — Apprends ton vocabulaire</title>
+  <meta name="description" content="Cartes mémoire, mode Apprendre, Écrire, Orthographe, Test, Associer et Météores. Gratuit, sans compte.">
+  <meta name="theme-color" content="#6C47FF">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%236C47FF'/%3E%3Crect x='14' y='20' width='30' height='24' rx='5' fill='%23fff' opacity='.55' transform='rotate(-10 29 32)'/%3E%3Crect x='20' y='20' width='30' height='24' rx='5' fill='%23fff'/%3E%3Ccircle cx='35' cy='32' r='4' fill='%23FFC83D'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar" id="topbar">
+    <a class="brand" href="#/" aria-label="mnemo, accueil">
+      <span class="brand-logo" aria-hidden="true"></span>
+      <span class="brand-name">mnemo</span>
+    </a>
+    <nav class="topnav">
+      <a href="#/" data-nav="home">Accueil</a>
+      <a href="#/library" data-nav="library">Bibliothèque</a>
+    </nav>
+    <form class="topsearch" id="topsearch" role="search">
+      <span class="ico-slot" data-icon="search"></span>
+      <input type="search" id="topsearch-input" placeholder="Rechercher un ensemble ou un mot" autocomplete="off">
+    </form>
+    <div class="top-actions">
+      <a class="btn btn-primary btn-create" href="#/create"><span data-icon="plus"></span><span class="lbl">Créer</span></a>
+      <div class="dropdown" id="acct"></div>
+      <button class="icon-btn" id="btn-sound" title="Activer ou couper les sons" aria-label="Sons"></button>
+      <button class="icon-btn" id="btn-theme" title="Thème clair / sombre" aria-label="Thème"></button>
+      <a class="icon-btn" href="#/settings" title="Réglages" aria-label="Réglages"><span data-icon="sliders"></span></a>
+    </div>
+  </header>
+
+  <main id="app" tabindex="-1"></main>
+  <div id="toasts" aria-live="polite"></div>
+
+  <script src="js/icons.js"></script>
+  <script src="js/util.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="vendor/supabase/supabase.js"></script>
+  <script src="js/sync.js"></script>
+  <script src="js/cloud.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/views/home.js"></script>
+  <script src="js/views/set.js"></script>
+  <script src="js/views/editor.js"></script>
+  <script src="js/views/flashcards.js"></script>
+  <script src="js/views/learn.js"></script>
+  <script src="js/views/write.js"></script>
+  <script src="js/views/spell.js"></script>
+  <script src="js/views/test.js"></script>
+  <script src="js/views/match.js"></script>
+  <script src="js/views/gravity.js"></script>
+  <script src="js/views/account.js"></script>
+  <script>App.start();</script>
+</body>
+</html>

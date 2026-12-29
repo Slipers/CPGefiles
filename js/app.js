@@ -88,6 +88,7 @@
   function rendreCote() {
     $('#nav').innerHTML = Object.entries(VUES).filter(v => v[1][1]).map(([k, [n, i]]) => `<button data-vue="${k}"${!etat.q && etat.vue === k && (k !== 'dossier' || etat.dossier === 'racine') ? ' aria-current="page"' : ''}>${icone(i)}<span>${n}</span></button>`).join('')
       + `<h3>Matières</h3>` + matieres().map(x => `<button data-aller="${x.id}"${!etat.q && etat.vue === 'dossier' && stock.estDans(etat.dossier, x.id) ? ' aria-current="page"' : ''}>${dossier(x.couleur, x.signe)}<span>${esc(x.nom)}</span></button>`).join('');
+    $('#mnemo').hidden = !!etat.q || etat.vue !== 'dossier' || !CF.avecMnemo(stock.chemin(etat.dossier));
     const e = stock.espace(), p = Math.min(100, e.utilise / e.total * 100), plein = e.utilise >= e.total;
     const note = plein ? 'Espace plein : import bloqué' : e.corbeille ? `dont ${taille(e.corbeille)} dans la corbeille` : stock.lecture ? 'Hors connexion : consultation seule' : CF.MODE_DEMO ? 'Démo, fichiers d\'exemple' : `reste ${taille(e.total - e.utilise)}`;
     $('#stockage').className = 'stockage' + (plein ? ' plein' : p >= 90 ? ' presque' : '');
@@ -763,6 +764,7 @@
     bureau.surTouche(toucheOnglet);
   }
 
+  $('#mnemo').innerHTML = icone('cartes', 16) + '<span>mnemo</span>'; $('#mnemo').onclick = () => (bureau ? bureau.ouvrirMnemo() : open(CF.MNEMO, '_blank', 'noopener'));
   viderOnglets(); $('#o-plus').innerHTML = icone('plus', 17);
   // Un clic dans un PDF ne parvient pas à la page : il ferme quand même le menu
   addEventListener('blur', () => { if (document.activeElement && document.activeElement.tagName === 'IFRAME') fermerMenu(); });
