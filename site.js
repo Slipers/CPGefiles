@@ -27,7 +27,7 @@
     $('#contenu').innerHTML = (cartes.length ? `<div class="matieres">${cartes.map(x => `<a class="matiere" href="#${x.id}">${dossier(x.couleur, x.signe)}<b>${esc(x.nom)}</b><small>${pl(stock.compte(x.id), 'fichier')}</small></a>`).join('')}</div>` : '')
       + (lignes.length ? `<div class="liste">${lignes.map(x => `<div class="ligne"><a class="nom" href="#${x.id}">${x.dossier ? dossier(x.couleur, x.signe) : fichier(x.nom)}<span><b>${esc(x.nom)}</b>${q ? `<small>${esc(ou(x))}</small>` : ''}</span></a><span class="date">${quand(x.date)}</span><span class="taille">${x.dossier ? pl(stock.compte(x.id), 'fichier') : taille(x.taille)}</span><button class="ico" data-exporter="${x.id}" aria-label="Exporter ${esc(x.nom)}" title="Exporter">${icone('exporter', 18)}</button></div>`).join('')}</div>` : '')
       + (vus.length ? '' : `<div class="vide"><span>${icone(q ? 'recherche' : 'importer', 40)}</span><h2>${q ? 'Aucun résultat' : 'Ce dossier est vide'}</h2><p>${q ? `Rien ne correspond à « ${esc(q)} ».` : 'Glisse tes fichiers ici, ou utilise le bouton « Importer ».'}</p></div>`)
-      + `<p class="espace">${taille(e.utilise)} sur ${taille(e.total)}</p>`;
+      + `<p class="espace">${taille(e.utilise)} sur ${taille(e.total)}</p>${q || !CF.avecMnemo(c) ? '' : `<a class="mnemo" href="mnemo/" target="_blank" rel="noopener" title="Réviser avec mnemo">${icone('cartes', 16)}<span>mnemo</span></a>`}`;
   }
   function suivre() {
     if (!ouvert) return;
