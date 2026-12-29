@@ -124,14 +124,14 @@
       main.innerHTML = '<div class="page page-narrow"><div class="card acct-card">' +
         '<div class="acct-user"><span class="avatar" style="width:64px;height:64px;font-size:26px">' + U.esc((name || '?')[0].toUpperCase()) + '</span><div style="min-width:0"><h1 class="page-title" style="font-size:26px">' + U.esc(name) + '</h1><div class="muted" style="overflow-wrap:anywhere">' + U.esc(Cloud.email()) + '</div></div></div>' +
         '<div class="sync-box ' + cls + '">' + Icon(cls === 'ok' ? 'check' : cls === 'off' ? 'cloudOff' : cls === 'bad' ? 'info' : 'refresh') + '<span data-sync-text>' + U.esc(V.syncText(st)) + '</span></div>' +
-        '<div class="row" style="margin-top:16px"><button class="btn btn-primary" data-sync>' + Icon('refresh') + 'Synchroniser maintenant</button><button class="btn" data-logout>' + Icon('logout') + 'Se déconnecter</button></div>' +
+        '<div class="row" style="margin-top:16px"><button class="btn btn-primary" data-sync>' + Icon('refresh') + 'Synchroniser maintenant</button>' + (Cloud.managed ? '' : '<button class="btn" data-logout>' + Icon('logout') + 'Se déconnecter</button>') + '</div>' +
         '<div class="acct-stats"><div><b>' + sets.length + '</b><span>ensembles</span></div><div><b>' + terms + '</b><span>termes</span></div><div><b>' + Store.streak() + '</b><span>jours de série</span></div><div><b>' + Store.totalAnswers() + '</b><span>réponses</span></div></div>' +
         '<div class="opt-row"><div class="lbl">Mot de passe<small>Il sert aussi pour LaTeX Home Edition</small></div><button class="btn btn-sm" data-pw>Changer</button></div>' +
         '<p class="small muted" style="margin-top:14px">Ce compte est celui de LaTeX Home Edition. Pour changer de pseudo ou supprimer ton compte, utilise <a href="' + Cloud.LHE_ACCOUNT + '" target="_blank" rel="noopener">la page Compte de LaTeX Home Edition</a>.</p>' +
         '</div></div>';
       hydrateIcons(main);
       main.querySelector('[data-sync]').addEventListener('click', () => Cloud.sync());
-      main.querySelector('[data-logout]').addEventListener('click', V.logoutModal);
+      if (!Cloud.managed) main.querySelector('[data-logout]').addEventListener('click', V.logoutModal);
       main.querySelector('[data-pw]').addEventListener('click', () => {
         U.modal({
           title: 'Nouveau mot de passe',

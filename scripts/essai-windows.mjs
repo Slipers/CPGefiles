@@ -37,6 +37,18 @@ v('import annulé', await w.evaluate(() => CF.stock.vivants().filter(x => /^\d\.
 // mnemo s'affiche dans un onglet de l'application, depuis les fichiers installés
 await w.click('#mnemo'); await w.frameLocator('.volet:not([hidden]) iframe').locator('#app h1, #app h2').first().waitFor({ timeout: 10000 });
 v('mnemo dans un onglet', a.windows().length === 1 && await w.locator('.onglet').count() === 2);
+// Vrai clic de souris : Windows, contrairement à Playwright, tient compte des zones qui déplacent la fenêtre
+const clic = async z => {
+  const r = await z.boundingBox(), p = await a.evaluate(({ BrowserWindow, screen }, r) => { const f = BrowserWindow.getAllWindows()[0]; f.focus(); const b = f.getContentBounds(); return screen.dipToScreenPoint({ x: Math.round(b.x + r.x + r.width / 2), y: Math.round(b.y + r.y + r.height / 2) }); }, r);
+  const { execFileSync } = await import('node:child_process');
+  execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, int e);'; [W.U]::SetCursorPos(${p.x}, ${p.y}); Start-Sleep -Milliseconds 200; [W.U]::mouse_event(2,0,0,0,0); [W.U]::mouse_event(4,0,0,0,0)`]);
+  await new Promise(r => setTimeout(r, 800));
+};
+const M = w.frameLocator('.volet:not([hidden]) iframe');
+await clic(M.locator('a.btn-create'));
+v('bouton Créer de mnemo, clic réel', await M.locator('.editor-top').count() === 1);
+await clic(M.locator('.acct-login'));
+v('bouton Se connecter de mnemo, clic réel', await M.locator('[data-login]').count() === 1);
 await w.click('.onglet[aria-selected=true] .o-x'); await w.waitForFunction(() => document.querySelectorAll('.onglet').length === 1);
 v('aucune erreur', !erreurs.length); if (erreurs.length) console.log(erreurs);
 await w.click('[data-vue=dossier]');

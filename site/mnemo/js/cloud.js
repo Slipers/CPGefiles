@@ -11,6 +11,11 @@
   const LHE_ACCOUNT = 'https://slipers.github.io/latex-home-edition/compte/';
   const here = () => (/^https?:$/.test(location.protocol) && !/localhost|127\.0\.0\.1/.test(location.hostname) ? location.origin + location.pathname : PROD);
 
+  /* Dans CPGefiles, c'est le même compte : mnemo reprend la session ouverte là-bas, sans rien redemander.
+     Dans l'application, elle est aussi la seule : on se connecte et se déconnecte depuis CPGefiles. */
+  const DANS_CPGE = location.protocol === 'file:' && window.parent !== window;
+  const stored = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const SESSION = DANS_CPGE || (!stored('lhe-compte') && stored('cpge-compte')) ? 'cpge-compte' : 'lhe-compte';
   let sb = null;
   const state = { session: null, profile: null, ready: false, status: 'off', error: '', lastSync: 0 };
   const listeners = new Set();
@@ -25,7 +30,7 @@
     if (sb) return sb;
     if (!window.supabase || !window.supabase.createClient) throw new Error('Le module de connexion n\'a pas pu être chargé (connexion internet ?).');
     sb = window.supabase.createClient(URL, KEY, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'lhe-compte' },
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: SESSION },
     });
     sb.auth.onAuthStateChange((ev, session) => setTimeout(() => onAuth(ev, session), 0));
     return sb;
@@ -259,7 +264,7 @@
     init, readRedirect, onChange: (f) => { listeners.add(f); return () => listeners.delete(f); },
     state, user, uid, email, pseudo, fr,
     signIn, signUp, resend, resetPassword, setPassword, signOut,
-    sync, onRoute, LHE_ACCOUNT,
+    sync, onRoute, LHE_ACCOUNT, managed: DANS_CPGE,
     available: () => !!(window.supabase && window.supabase.createClient),
   };
 })();
