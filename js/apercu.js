@@ -66,18 +66,50 @@ print(dichotomie(lambda x: x**2 - 2, 0, 2))   # 1.41421...`;
   const code = t => `<pre class="code">${colorer(t)}</pre>`;
   const vide = x => `<div class="sans-apercu">${CF.fichier(x.nom)}<h2>Pas d'aperçu pour ce type de fichier</h2><p>${!CF.SITE && CF.OUVRABLES.includes(CF.ext(x.nom)) ? 'Utilise le bouton « Ouvrir » en haut.' : 'Exporte-le pour l\'ouvrir avec le logiciel adapté.'}</p></div>`;
   const TEXTES = ['txt', 'md', 'py', 'csv', 'tex', 'json', 'c', 'h', 'sql', 'ipynb'], IMAGES = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'];
+  CF.VIDEOS = ['mp4', 'm4v', 'mov', 'webm', 'mkv', 'ogv'];
+  const VIDEO_MAX = 3e8;   // au-delà, le navigateur ne peut pas garder toute la vidéo en mémoire
 
   let url = null;
   CF.liberer = () => { if (url) URL.revokeObjectURL(url); url = null; };
   // Vaut-il la peine de télécharger ce fichier pour l'afficher ?
-  CF.affichable = x => { const e = CF.ext(x.nom); return e === 'pdf' || IMAGES.includes(e) || (TEXTES.includes(e) && x.taille < 2e6); };
+  CF.affichable = x => { const e = CF.ext(x.nom); return (CF.VIDEOS.includes(e) && x.taille < VIDEO_MAX) || e === 'pdf' || IMAGES.includes(e) || (TEXTES.includes(e) && x.taille < 2e6); };
   // « garder » reçoit l'adresse du document quand l'appelant la libère lui-même (un document par onglet)
-  CF.corpsApercu = async (x, f, garder) => {
+  const message = (x, titre, t) => `<div class="sans-apercu">${CF.fichier(x.nom)}<h2>${titre}</h2><p>${t}</p></div>`;
+  const video = u => `<video class="video" controls preload="metadata" controlslist="nodownload noremoteplayback" disablepictureinpicture src="${esc(u)}"></video>`;
+  /* Suit la vidéo affichée dans « z ». « renouer » redonne une adresse si la lecture coupe (accès expiré, réseau). */
+  CF.suivreVideo = (z, x, renouer) => {
+    const v = z.querySelector('video'); if (!v) return;
+    let essais = 0; const rater = (t, d) => { v.removeAttribute('src'); z.innerHTML = message(x, t, d); };
+    v.onloadedmetadata = () => { if (!v.videoWidth) rater('Vidéo non lisible ici', 'Son format n\'est pas pris en charge. Exporte-la pour l\'ouvrir avec VLC, par exemple.'); };
+    v.onplaying = () => { essais = 0; };
+    v.onerror = async () => {
+      if (!v.isConnected || !v.getAttribute('src')) return;
+      if (renouer && essais++ < 2) {
+        const t = v.currentTime, lit = !v.paused;
+        try { const u = await renouer(); if (!v.isConnected) return; v.src = u; v.addEventListener('loadedmetadata', () => { v.currentTime = t; if (lit) v.play().catch(() => {}); }, { once: true }); return; } catch (e) { return rater('Lecture interrompue', esc(CF.compte.traduire(e).message)); }
+      }
+      if (renouer && !navigator.onLine) return rater('Lecture interrompue', 'Impossible de joindre Google Drive : vérifie ta connexion internet.');
+      rater('Vidéo non lisible ici', 'Son format n\'est pas pris en charge. Exporte-la pour l\'ouvrir avec VLC, par exemple.');
+    };
+    v.focus({ preventScroll: true });
+  };
+  // Espace : lecture ou pause ; flèches : 5 secondes. En premier, pour que les flèches ne changent pas de fichier
+  document.addEventListener('keydown', e => {
+    const pas = { ArrowLeft: -5, ArrowRight: 5, ' ': 0 }[e.key]; if (pas === undefined || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open], .menu:not([hidden])') || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || (!pas && e.target.tagName === 'BUTTON')) return;
+    const v = [...document.querySelectorAll('.a-corps video')].find(y => y.readyState && getComputedStyle(y).visibility === 'visible'); if (!v) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (pas) v.currentTime = Math.max(0, Math.min(v.duration || 0, v.currentTime + pas)); else if (v.paused) v.play().catch(() => {}); else v.pause();
+  }, true);
+  // « flux » : adresse d'une vidéo lue directement sur Drive, sans la télécharger en entier
+  CF.corpsApercu = async (x, f, garder, flux) => {
     if (!garder) CF.liberer();
     const lien = b => { const u = URL.createObjectURL(b); if (garder) garder(u); else url = u; return u; };
     const e = CF.ext(x.nom);
+    if (flux) return video(flux);
     if (f || !CF.MODE_DEMO) {
+      if (!f && CF.VIDEOS.includes(e) && x.taille >= VIDEO_MAX) return message(x, 'Vidéo trop lourde pour le site', 'Ouvre-la dans l\'application, où elle se lit sans être téléchargée, ou exporte-la.');
       if (!f) return vide(x);
+      if (CF.VIDEOS.includes(e)) return video(lien(f));
       if (e === 'pdf') { const url = lien(new Blob([f], { type: 'application/pdf' })); if (CF.SANS_PDF) return `<div class="sans-apercu">${CF.fichier(x.nom)}<h2>${esc(x.nom)}</h2><a class="btn plein" href="${url}" target="_blank">Ouvrir le PDF</a></div>`; return `<iframe title="${esc(x.nom)}" src="${url}#navpanes=0&view=FitH"></iframe>`; }
       if (IMAGES.includes(e)) { const url = lien(e === 'svg' ? new Blob([f], { type: 'image/svg+xml' }) : f); return `<img class="photo" alt="${esc(x.nom)}" src="${url}">`; }
       if (TEXTES.includes(e) && x.taille < 2e6) { const t = await f.text(); return e === 'py' ? code(t) : `<pre class="code">${esc(t)}</pre>`; }
