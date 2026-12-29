@@ -100,8 +100,7 @@
           '-',
           { icon: 'refresh', label: 'Synchroniser maintenant', onClick: () => Cloud.sync() },
           { icon: 'user', label: 'Mon compte', onClick: () => App.go('/account') },
-          '-',
-          { icon: 'logout', label: 'Se déconnecter', onClick: () => Views.logoutModal() },
+          ...(Cloud.managed ? [] : ['-', { icon: 'logout', label: 'Se déconnecter', onClick: () => Views.logoutModal() }]),
         ], { right: true });
       });
     },
