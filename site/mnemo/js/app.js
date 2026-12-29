@@ -58,6 +58,11 @@
       window.addEventListener('beforeunload', (e) => {
         if (leaveGuard && leaveGuard()) { e.preventDefault(); e.returnValue = ''; }
       });
+      // Dans CPGefiles, fermer l'onglet ne prévient pas la page : l'application demande d'abord
+      window.addEventListener('message', (e) => {
+        if (e.source !== window.parent || e.data !== 'mnemo-fermer') return;
+        window.parent.postMessage(!(leaveGuard && leaveGuard()) || window.confirm('Tu as des modifications non enregistrées. Fermer quand même ?') ? 'mnemo-oui' : 'mnemo-non', '*');
+      });
       App.route();
     },
 

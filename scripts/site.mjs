@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 const S = '_site', { version } = JSON.parse(readFileSync('package.json', 'utf8'));
 rmSync(S, { recursive: true, force: true }); mkdirSync(S);
-cpSync('site', S, { recursive: true });   // site/mnemo est une copie telle quelle de Slipers/mnemo (index.html, css, js, vendor)
+cpSync('site', S, { recursive: true });   // site/mnemo est une copie de Slipers/mnemo (index.html, css, js, vendor) ; l'application l'affiche aussi
 for (const f of ['css/app.css', 'vendor/inter', 'vendor/supabase', 'build/logo.svg', 'build/icon.png', ...['config', 'icones', 'demo', 'compte', 'drive', 'stock', 'apercu', 'envois', 'depot'].map(n => `js/${n}.js`)]) cpSync(f, `${S}/${f}`, { recursive: true });
 // Le numéro de version évite de mélanger une page récente et d'anciens scripts gardés en cache
 for (const p of ['index.html', 'mnemo/index.html']) writeFileSync(`${S}/${p}`, readFileSync(`${S}/${p}`, 'utf8').replace(/((?:src|href)="[^"#:]+\.(?:js|css))"/g, `$1?v=${version}"`));

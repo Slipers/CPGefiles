@@ -34,6 +34,10 @@ data.files = [G]; for (const [type, x, y] of [['dragEnter', 700, 420], ['dragOve
 await w.click('#transferts [data-t=annuler]', { timeout: 5000 }); await w.waitForSelector('#transferts .t-annule');
 await new Promise(r => setTimeout(r, 1500));
 v('import annulé', await w.evaluate(() => CF.stock.vivants().filter(x => /^\d\.txt$/.test(x.nom)).length) < 9);
+// mnemo s'affiche dans un onglet de l'application, depuis les fichiers installés
+await w.click('#mnemo'); await w.frameLocator('.volet:not([hidden]) iframe').locator('#app h1, #app h2').first().waitFor({ timeout: 10000 });
+v('mnemo dans un onglet', a.windows().length === 1 && await w.locator('.onglet').count() === 2);
+await w.click('.onglet[aria-selected=true] .o-x'); await w.waitForFunction(() => document.querySelectorAll('.onglet').length === 1);
 v('aucune erreur', !erreurs.length); if (erreurs.length) console.log(erreurs);
 await w.click('[data-vue=dossier]');
 if (process.env.CAPTURE) { const { execFileSync } = await import('node:child_process'); await new Promise(r => setTimeout(r, 1500)); execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${process.env.CAPTURE}')`]); const z = await w.evaluate(() => [screenX + innerWidth - 330, screenY, devicePixelRatio]); console.log('BOUTONS ' + execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Drawing; $i=New-Object System.Drawing.Bitmap '${process.env.CAPTURE}'; $x=[Math]::Max(0,[Math]::Min(${Math.round(z[0] * z[2])},$i.Width-330)); $y=[Math]::Max(0,${Math.round(z[1] * z[2])}); $c=$i.Clone((New-Object System.Drawing.Rectangle $x,$y,330,110),$i.PixelFormat); $m=New-Object System.IO.MemoryStream; $c.Save($m,[System.Drawing.Imaging.ImageFormat]::Png); [Convert]::ToBase64String($m.ToArray())`]).toString().trim()); }

@@ -135,10 +135,14 @@
   const neuf = o => ({ id: ++numero, vue: 'dossier', dossier: 'racine', q: '', filtre: '', ou: '', age: 0, tri: 'perso', sens: 1, choix: new Set(), ancre: null, haut: 0, vu: null, suite: [], avant: null, volet: null, ...o });
   const barre = CF.onglets($('#onglets'), { activer: id => activer(parId(id)), fermer: id => fermerOnglet(parId(id)), ranger: ids => { onglets = ids.map(parId).filter(Boolean); dessinerOnglets(); } });
   const parId = id => onglets.find(o => o.id === id);
-  const perdu = id => !stock.get(id) || stock.chemin(id).some(y => y.corbeille);
+  // mnemo occupe un onglet comme un fichier ouvert ; un seul à la fois, car il garde ses cartes en mémoire
+  const MNEMO = 'mnemo', ongletMnemo = () => onglets.find(o => (o === actif ? vu : o.vu) === MNEMO);
+  const perdu = id => id !== MNEMO && (!stock.get(id) || stock.chemin(id).some(y => y.corbeille));
   function dessinerOnglets() {
     barre.dessiner(onglets.map(o => {
-      const s = o === actif ? { ...etat, vu } : o, x = s.vu ? stock.get(s.vu) : !s.q && s.vue === 'dossier' && s.dossier !== 'racine' && stock.get(s.dossier);
+      const s = o === actif ? { ...etat, vu } : o;
+      if (s.vu === MNEMO) return { id: o.id, fichier: true, ico: icone('cartes', 18), nom: 'mnemo', titre: 'mnemo, cartes de révision' };
+      const x = s.vu ? stock.get(s.vu) : !s.q && s.vue === 'dossier' && s.dossier !== 'racine' && stock.get(s.dossier);
       const r = { id: o.id, fichier: !!s.vu, fixe: onglets.length < 2 && !s.vu && !s.q && s.vue === 'dossier' && s.dossier === 'racine' };
       if (x) return { ...r, ico: icoDe(x), nom: x.nom, titre: (ou(x) === 'Mes fichiers' ? '' : ou(x) + ' / ') + x.nom };
       const [nom, i] = s.q ? [`« ${s.q} »`, 'recherche'] : [VUES[s.vue][0], VUES[s.vue][1] || 'dossier'];
@@ -157,6 +161,7 @@
   function lireOnglet(o) {
     actif = o; CHAMPS.forEach(k => { etat[k] = o[k]; }); ({ vu, suite, avant } = o); $('#q').value = o.q; fermerMenu(); fermerCote(); prof = 0; depot.fermer();
     rendre(); $('#contenu').scrollTop = o.haut; montrerVolets();
+    if (vu === MNEMO) return montrerMnemo();
     if (vu && !o.volet) { const id = vu; vu = null; point = null; return apercu(id); }
     (o.volet ? o.volet.querySelector('[data-act=fermer]') : $('#principal')).focus({ preventScroll: true });
   }
@@ -169,8 +174,15 @@
     const l = ids.map(id => ajouterOnglet(neuf(stock.get(id).dossier ? { dossier: id } : { dossier: stock.get(id).parent, vu: id })));
     if (devant) activer(l[0]);
   }
-  function fermerOnglet(o) {
+  // mnemo peut avoir un ensemble pas encore enregistré : on lui demande avant de fermer son onglet
+  let fermeture = null;
+  addEventListener('message', e => {
+    const o = fermeture; if (!o || !o.volet || e.source !== o.volet.firstChild.contentWindow || !/^mnemo-(oui|non)$/.test(e.data)) return;
+    fermeture = null; if (e.data === 'mnemo-oui' && onglets.includes(o)) fermerOnglet(o, true);
+  });
+  function fermerOnglet(o, sur) {
     if (!o) return;
+    if (sur !== true && o === ongletMnemo() && o.volet) { fermeture = o; return o.volet.firstChild.contentWindow.postMessage('mnemo-fermer', '*'); }
     if (o === actif) garderOnglet();
     const i = onglets.indexOf(o), v = o.volet; o.volet = null;
     if (o.vu || o.q || o.vue !== 'dossier' || o.dossier !== 'racine') { fermes.push([o, i]); fermes = fermes.slice(-20); }
@@ -178,11 +190,16 @@
     if (v) retirer(v);
     o === actif ? lireOnglet(onglets[Math.min(i, onglets.length - 1)]) : dessinerOnglets();
   }
-  function rouvrirOnglet() { const f = fermes.pop(); if (!f) return toast('Aucun onglet à rouvrir.'); const o = neuf({ ...f[0], id: ++numero, avant: null }); if (o.vu && perdu(o.vu)) o.vu = null; ajouterOnglet(o, false, Math.min(f[1], onglets.length)); verifierOnglets(); activer(o); }
+  function montrerMnemo() {
+    if (!actif.volet) { const v = actif.volet = document.createElement('div'); v.className = 'volet'; v.innerHTML = `<iframe title="mnemo" src="${CF.MNEMO}"></iframe>`; $('#apercu').append(v); montrerVolets(); }
+    actif.volet.firstChild.focus();
+  }
+  function ouvrirMnemo() { const o = ongletMnemo(); o ? activer(o) : ajouterOnglet(neuf({ dossier: etat.dossier, vu: MNEMO }), true, onglets.indexOf(actif) + 1); }
+  function rouvrirOnglet() { const f = fermes.pop(); if (!f) return toast('Aucun onglet à rouvrir.'); if (f[0].vu === MNEMO && ongletMnemo()) return ouvrirMnemo(); const o = neuf({ ...f[0], id: ++numero, avant: null }); if (o.vu && perdu(o.vu)) o.vu = null; ajouterOnglet(o, false, Math.min(f[1], onglets.length)); verifierOnglets(); activer(o); }
   function dupliquerOnglet(o) { if (o === actif) garderOnglet(); ajouterOnglet(neuf({ ...o, id: ++numero, choix: new Set(), volet: null, avant: null }), true, onglets.indexOf(o) + 1); }
   function viderOnglets() { $$('#apercu > .volet').forEach(v => { v._id = null; liberer(v); v.remove(); }); vu = null; fermes = []; onglets = [neuf()]; actif = onglets[0]; CHAMPS.forEach(k => { etat[k] = actif[k]; }); suite = []; avant = null; $('#q').value = ''; $('#apercu').hidden = true; }
   function menuOnglet(o, x, y) {
-    menu(x, y, [['onglet', 'Nouvel onglet', nouvelOnglet], ['copier', 'Dupliquer l\'onglet', () => dupliquerOnglet(o)], fermes.length && ['restaurer', 'Rouvrir l\'onglet fermé', rouvrirOnglet], null,
+    menu(x, y, [['onglet', 'Nouvel onglet', nouvelOnglet], o !== ongletMnemo() && ['copier', 'Dupliquer l\'onglet', () => dupliquerOnglet(o)], fermes.length && ['restaurer', 'Rouvrir l\'onglet fermé', rouvrirOnglet], null,
       ['fermer', 'Fermer l\'onglet', () => fermerOnglet(o)], onglets.length > 1 && ['fermer', 'Fermer les autres onglets', () => { activer(o); onglets.filter(p => p !== o).forEach(fermerOnglet); }]].filter(e => e !== false && e !== 0));
   }
   // Ctrl T, Ctrl W, Ctrl Tab, Ctrl 1 à 9. Dans l'application, electron/main.js les transmet, même quand un PDF a le clavier.
@@ -640,7 +657,8 @@
   document.addEventListener('keydown', e => {
     if ($('#app').hidden || dlg.open) return;
     const to = CF.touche(e); if (to) { e.preventDefault(); return toucheOnglet(to); }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (vu) fermerApercu(); return $('#q').select(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (vu === MNEMO) nouvelOnglet(); else if (vu) fermerApercu(); return $('#q').select(); }
+    if (vu === MNEMO) { if (e.key === 'Escape') fermerMenu(); return; }
     if (vu) { const s = { ArrowLeft: '.a-prec', ArrowRight: '.a-suiv' }[e.key], b = s && actif.volet.querySelector(s); if (b) b.click(); if (e.key === 'Escape') { if (!$('#menu-contexte').hidden) return fermerMenu(); fermerApercu(); } return; }
     if (e.key === 'Escape') { if (!$('#menu-contexte').hidden) return fermerMenu(); if (document.activeElement === $('#q') && etat.q) { $('#q').value = ''; etat.q = ''; return rendre(); } if (etat.choix.size) return choisir([]); return; }
     if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) || !$('#menu-contexte').hidden) return;
@@ -753,9 +771,9 @@
 
   stock.surErreur(e => { rendre(); toast('Changement non enregistré : ' + CF.compte.traduire(e).message); setTimeout(rendre, 1500); });
   const calme = () => !vu && !dlg.open && $('#menu-contexte').hidden && !etat.choix.size;
-  stock.surMaj(() => { if (etat.vue === 'dossier' && etat.dossier !== 'racine' && !stock.get(etat.dossier)) etat.dossier = 'racine'; if (vu && !stock.get(vu)) fermerApercu(); if (!$('#app').hidden) rendre(); });
+  stock.surMaj(() => { if (etat.vue === 'dossier' && etat.dossier !== 'racine' && !stock.get(etat.dossier)) etat.dossier = 'racine'; if (vu && vu !== MNEMO && !stock.get(vu)) fermerApercu(); if (!$('#app').hidden) rendre(); });
   addEventListener('focus', () => { if (!$('#app').hidden && calme() && !envois.actif()) stock.actualiser(6e4); });
-  addEventListener('online', () => { if (stock.lecture && !$('#app').hidden) { if (vu) fermerApercu(); entrer(); } });
+  addEventListener('online', () => { if (stock.lecture && !$('#app').hidden) { if (vu && vu !== MNEMO) fermerApercu(); entrer(); } });
   addEventListener('beforeunload', e => { if (!CF.MODE_DEMO && (envois.actif() || stock.occupe())) e.preventDefault(); });
   if (bureau) {
     bureau.surCopie(reprendreCopie);
@@ -764,7 +782,7 @@
     bureau.surTouche(toucheOnglet);
   }
 
-  $('#mnemo').innerHTML = icone('cartes', 16) + '<span>mnemo</span>'; $('#mnemo').onclick = () => (bureau ? bureau.ouvrirMnemo() : open(CF.MNEMO, '_blank', 'noopener'));
+  $('#mnemo').innerHTML = icone('cartes', 16) + '<span>mnemo</span>'; $('#mnemo').onclick = ouvrirMnemo;
   viderOnglets(); $('#o-plus').innerHTML = icone('plus', 17);
   // Un clic dans un PDF ne parvient pas à la page : il ferme quand même le menu
   addEventListener('blur', () => { if (document.activeElement && document.activeElement.tagName === 'IFRAME') fermerMenu(); });

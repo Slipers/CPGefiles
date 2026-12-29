@@ -26,7 +26,7 @@ function creer() {
   win.webContents.session.setPermissionRequestHandler((wc, permission, repondre) => repondre(false));
   // Un envoi est en cours : on demande avant de fermer
   win.webContents.on('will-prevent-unload', e => {
-    const r = dialog.showMessageBoxSync(win, { type: 'warning', title: 'CPGefiles', message: 'Un envoi vers Google Drive est en cours.', detail: 'Si tu fermes maintenant, les fichiers restants ne seront pas importés.', buttons: ['Attendre', 'Fermer quand même'], defaultId: 0, cancelId: 0 });
+    const r = dialog.showMessageBoxSync(win, { type: 'warning', title: 'CPGefiles', message: 'Un travail n\'est pas terminé.', detail: 'Un envoi vers Google Drive est en cours, ou un ensemble de mnemo n\'est pas enregistré. Si tu fermes maintenant, ce qui reste sera perdu.', buttons: ['Attendre', 'Fermer quand même'], defaultId: 0, cancelId: 0 });
     if (r === 1) e.preventDefault();
   });
   win.loadFile(PAGE, process.argv.includes('--demo') ? { search: 'demo' } : undefined);
@@ -121,7 +121,6 @@ autoUpdater.on('update-downloaded', i => { prete = i.version; direMaj({ etat: 'p
 autoUpdater.on('error', () => { if (!prete) direMaj({ etat: 'rien' }); });   // hors ligne : nouvel essai plus tard
 function chercherMaj() { if (app.isPackaged && !prete) autoUpdater.checkForUpdates().catch(() => {}); }
 // Seul lien externe permis : ouvrir un de ses fichiers sur drive.google.com
-gerer('ouvrir-mnemo', () => shell.openExternal('https://slipers.github.io/CPGefiles/mnemo/'));
 gerer('ouvrir-drive', u => { if (/^https:\/\/drive\.google\.com\/(drive\/folders|file\/d)\/[\w-]+(\/view)?$/.test(u)) return shell.openExternal(u); });
 gerer('version', () => app.getVersion());
 gerer('installer-maj', () => { if (prete) autoUpdater.quitAndInstall(true, true); });

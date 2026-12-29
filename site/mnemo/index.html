@@ -2,6 +2,8 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
+  <!-- Seuls les scripts de mnemo s'exécutent : rien de ce que contient une carte importée ne peut le faire -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-yq81jH5SqTgoKmWHHv28hUjTtaPQdu5hTYPLDmWagEk='; connect-src https://temejdqaocdqqoodqjyk.supabase.co; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; media-src 'self' data: blob:; frame-src 'none'; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>mnemo — Apprends ton vocabulaire</title>
   <meta name="description" content="Cartes mémoire, mode Apprendre, Écrire, Orthographe, Test, Associer et Météores. Gratuit, sans compte.">
