@@ -176,8 +176,9 @@
   /* ---------------- Partage ---------------- */
   V.shareModal = async function (set) {
     const payload = await U.packShare({ t: set.title, d: set.description, tl: set.termLang, dl: set.defLang, c: set.cards.map((c) => [c.term, c.def]) });
-    const url = location.href.split('#')[0] + '#/shared/' + payload;
-    const local = location.protocol === 'file:';
+    // Dans l'application CPGefiles, la page est un fichier local : le lien mène à la version en ligne
+    const url = (location.protocol === 'file:' ? 'https://slipers.github.io/CPGefiles/mnemo/' : location.href.split('#')[0]) + '#/shared/' + payload;
+    const local = false;
     const hasImg = set.cards.some((c) => c.img);
     U.modal({
       title: 'Partager cet ensemble',

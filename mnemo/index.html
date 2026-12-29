@@ -2,6 +2,8 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
+  <!-- Seuls les scripts de mnemo s'exécutent : rien de ce que contient une carte importée ne peut le faire -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-yq81jH5SqTgoKmWHHv28hUjTtaPQdu5hTYPLDmWagEk='; connect-src https://temejdqaocdqqoodqjyk.supabase.co; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; media-src 'self' data: blob:; frame-src 'none'; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>mnemo — Apprends ton vocabulaire</title>
   <meta name="description" content="Cartes mémoire, mode Apprendre, Écrire, Orthographe, Test, Associer et Météores. Gratuit, sans compte.">
@@ -10,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=0.9.0">
+  <link rel="stylesheet" href="css/style.css?v=0.9.1">
 </head>
 <body>
   <header class="topbar" id="topbar">
@@ -38,25 +40,25 @@
   <main id="app" tabindex="-1"></main>
   <div id="toasts" aria-live="polite"></div>
 
-  <script src="js/icons.js?v=0.9.0"></script>
-  <script src="js/util.js?v=0.9.0"></script>
-  <script src="js/store.js?v=0.9.0"></script>
-  <script src="js/audio.js?v=0.9.0"></script>
-  <script src="vendor/supabase/supabase.js?v=0.9.0"></script>
-  <script src="js/sync.js?v=0.9.0"></script>
-  <script src="js/cloud.js?v=0.9.0"></script>
-  <script src="js/app.js?v=0.9.0"></script>
-  <script src="js/views/home.js?v=0.9.0"></script>
-  <script src="js/views/set.js?v=0.9.0"></script>
-  <script src="js/views/editor.js?v=0.9.0"></script>
-  <script src="js/views/flashcards.js?v=0.9.0"></script>
-  <script src="js/views/learn.js?v=0.9.0"></script>
-  <script src="js/views/write.js?v=0.9.0"></script>
-  <script src="js/views/spell.js?v=0.9.0"></script>
-  <script src="js/views/test.js?v=0.9.0"></script>
-  <script src="js/views/match.js?v=0.9.0"></script>
-  <script src="js/views/gravity.js?v=0.9.0"></script>
-  <script src="js/views/account.js?v=0.9.0"></script>
+  <script src="js/icons.js?v=0.9.1"></script>
+  <script src="js/util.js?v=0.9.1"></script>
+  <script src="js/store.js?v=0.9.1"></script>
+  <script src="js/audio.js?v=0.9.1"></script>
+  <script src="vendor/supabase/supabase.js?v=0.9.1"></script>
+  <script src="js/sync.js?v=0.9.1"></script>
+  <script src="js/cloud.js?v=0.9.1"></script>
+  <script src="js/app.js?v=0.9.1"></script>
+  <script src="js/views/home.js?v=0.9.1"></script>
+  <script src="js/views/set.js?v=0.9.1"></script>
+  <script src="js/views/editor.js?v=0.9.1"></script>
+  <script src="js/views/flashcards.js?v=0.9.1"></script>
+  <script src="js/views/learn.js?v=0.9.1"></script>
+  <script src="js/views/write.js?v=0.9.1"></script>
+  <script src="js/views/spell.js?v=0.9.1"></script>
+  <script src="js/views/test.js?v=0.9.1"></script>
+  <script src="js/views/match.js?v=0.9.1"></script>
+  <script src="js/views/gravity.js?v=0.9.1"></script>
+  <script src="js/views/account.js?v=0.9.1"></script>
   <script>App.start();</script>
 </body>
 </html>
