@@ -4,8 +4,9 @@
   const IMAGES = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'], TEXTES = ['txt', 'md', 'py', 'csv', 'tex', 'json', 'c', 'h', 'sql'];
   const MAX = 4e7, LARGE = 480, cache = new Map(), attente = [];
   let enCours = 0, moteur = null, oeil = null;
+  const video = x => (CF.VIDEOS || []).includes(CF.ext(x.nom)), bureau = !!window.cpgeBureau;
   const cle = x => x.version || (x.fichier ? 'local' : '');
-  const possible = x => !x.dossier && cle(x) && (!CF.MODE_DEMO || x.fichier) && x.taille > 0 && x.taille < MAX && (CF.ext(x.nom) === 'pdf' || IMAGES.includes(CF.ext(x.nom)) || TEXTES.includes(CF.ext(x.nom)));
+  const possible = x => !x.dossier && cle(x) && (!CF.MODE_DEMO || x.fichier) && x.taille > 0 && (x.taille < MAX || (bureau && video(x))) && (video(x) || CF.ext(x.nom) === 'pdf' || IMAGES.includes(CF.ext(x.nom)) || TEXTES.includes(CF.ext(x.nom)));
 
   const script = src => new Promise((ok, non) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => non(new Error(src)); document.head.append(s); });
   const pdf = () => moteur || (moteur = (async () => {
@@ -34,18 +35,41 @@
     c.width = i.width; c.height = Math.min(1400, i.height); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(i, 0, 0); i.close();
     return { sorte: 'photo', blob: await versBlob(c) };
   }
+  // Une image prise un peu après le début, souvent noir
+  function imageVideo(u) {
+    const v = document.createElement('video'); v.muted = true; v.preload = 'metadata'; v.crossOrigin = 'anonymous';
+    let fini; const fin = new Promise((ok, non) => {
+      fini = setTimeout(() => non(new Error('vidéo trop lente')), 25e3);
+      v.onerror = () => non(new Error('vidéo illisible'));
+      v.onloadedmetadata = () => { if (!v.videoWidth) return non(new Error('vidéo illisible')); v.currentTime = Math.min(10, (Number.isFinite(v.duration) ? v.duration : 0) * .1); };
+      v.onseeked = async () => {
+        try {
+          const c = document.createElement('canvas'); c.width = LARGE; c.height = Math.min(1400, Math.round(LARGE * v.videoHeight / v.videoWidth)); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+          const s = Math.round(v.duration), d = n => String(n).padStart(2, '0');
+          ok({ sorte: 'video', blob: await versBlob(c), texte: Number.isFinite(s) ? (s >= 3600 ? Math.floor(s / 3600) + ':' + d(Math.floor(s / 60) % 60) : Math.floor(s / 60)) + ':' + d(s % 60) : '' });
+        } catch (e) { non(e); }
+      };
+    });
+    v.src = u;
+    return fin.finally(() => { clearTimeout(fini); v.onerror = null; v.removeAttribute('src'); v.load(); });
+  }
+  async function vignetteVideo(x) {
+    const flux = CF.flux && await CF.flux(x); if (flux) return imageVideo(flux);
+    const u = URL.createObjectURL(await CF.stock.contenu(x)); try { return await imageVideo(u); } finally { URL.revokeObjectURL(u); }
+  }
   async function creer(x) {
     const e = CF.ext(x.nom), v = cle(x), k = 'vignette:' + x.id;
     const g = CF.MODE_DEMO ? null : await CF.local.lire('divers', k).catch(() => null);
     if (g && g.version === v) return g;
-    const b = await CF.stock.contenu(x);
-    const r = Object.assign({ version: v }, e === 'pdf' ? await pagePdf(b) : IMAGES.includes(e) ? await photo(b) : { sorte: 'texte', texte: (await b.slice(0, 6000).text()).split('\n').slice(0, 16).map(t => t.slice(0, 80)).join('\n') });
+    const b = video(x) ? null : await CF.stock.contenu(x);
+    const r = Object.assign({ version: v }, video(x) ? await vignetteVideo(x) : e === 'pdf' ? await pagePdf(b) : IMAGES.includes(e) ? await photo(b) : { sorte: 'texte', texte: (await b.slice(0, 6000).text()).split('\n').slice(0, 16).map(t => t.slice(0, 80)).join('\n') });
     if (!CF.MODE_DEMO) CF.local.ecrire('divers', k, r).catch(() => {});
     return r;
   }
 
   function html(x) {
     const v = cache.get(x.id); if (!v || v.version !== cle(x) || v.echec) return '';
+    if (v.sorte === 'video') return `<span class="vig vph vvid"><img alt="" src="${v.url}">${v.texte ? `<i>${CF.esc(v.texte)}</i>` : ''}${CF.fichier(x.nom)}</span>`;
     if (v.sorte === 'photo') return `<span class="vig vph"><img alt="" src="${v.url}">${CF.fichier(x.nom)}</span>`;
     return `<span class="vig vp"><span class="mini ${v.sorte === 'page' ? 'vraie' : 'texte'}">${v.sorte === 'page' ? `<img alt="" src="${v.url}">` : `<pre>${CF.esc(v.texte)}</pre>`}</span>${CF.fichier(x.nom)}</span>`;
   }

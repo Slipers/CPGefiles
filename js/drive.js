@@ -81,6 +81,7 @@
     modifier: (id, corps, p) => appel(adr(API, 'files/' + id, Object.assign({ fields: 'id' }, p)), { methode: 'PATCH', corps }),
     async supprimer(id) { try { await appel(API + 'files/' + id, { methode: 'DELETE' }); } catch (e) { if (e.statut !== 404) throw e; } },
     telecharger: (id, signal) => appel(adr(API, 'files/' + id, { alt: 'media' }), { signal }),
+    adresse: id => adr(API, 'files/' + id, { alt: 'media' }),
     envoyer,
     copier: async (de, id, name, parent) => un(await appel(adr(API, 'files/' + de + '/copy', { fields: CHAMPS }), { methode: 'POST', corps: { id, name, parents: [parent] } })),
     versions: async id => (await un(await appel(adr(API, 'files/' + id + '/revisions', { pageSize: 200, fields: 'revisions(id,modifiedTime,size)' })))).revisions || [],

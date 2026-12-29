@@ -34,6 +34,12 @@ data.files = [G]; for (const [type, x, y] of [['dragEnter', 700, 420], ['dragOve
 await w.click('#transferts [data-t=annuler]', { timeout: 5000 }); await w.waitForSelector('#transferts .t-annule');
 await new Promise(r => setTimeout(r, 1500));
 v('import annulé', await w.evaluate(() => CF.stock.vivants().filter(x => /^\d\.txt$/.test(x.nom)).length) < 9);
+// Une vraie vidéo H.264 : elle se lit, et la barre d'espace marche
+await w.setInputFiles('#choix-fichiers', new URL('essai.mp4', import.meta.url).pathname.replace(/^\/(?=[A-Z]:)/i, ''));
+await w.locator('.ligne .nom > b', { hasText: 'essai.mp4' }).dblclick(); await w.waitForFunction(() => { const x = document.querySelector('.volet video'); return x && x.readyState >= 2; }, null, { timeout: 10000 });
+await w.keyboard.press('Space'); await new Promise(r => setTimeout(r, 900));
+v('vidéo lue', await w.evaluate(() => document.querySelector('.volet video').currentTime) > .2);
+await w.keyboard.press('Escape'); await w.waitForSelector('#apercu', { state: 'hidden' });
 // mnemo s'affiche dans un onglet de l'application, depuis les fichiers installés
 await w.click('#mnemo'); await w.frameLocator('.volet:not([hidden]) iframe').locator('#app h1, #app h2').first().waitFor({ timeout: 10000 });
 v('mnemo dans un onglet', a.windows().length === 1 && await w.locator('.onglet').count() === 2);

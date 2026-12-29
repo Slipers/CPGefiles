@@ -45,7 +45,7 @@
     z.hidden = false; z.querySelector('[data-fermer]').focus();
     let h;
     try { h = await CF.corpsApercu(x, CF.affichable(x) && (!CF.MODE_DEMO || x.fichier) ? await stock.contenu(x) : null); } catch (e) { h = `<p class="a-info">${esc(rater(e))}</p>`; }
-    if (vu === x.id) z.querySelector('.a-corps').innerHTML = h; else if (!vu) CF.liberer();
+    if (vu === x.id) { z.querySelector('.a-corps').innerHTML = h; CF.suivreVideo(z.querySelector('.a-corps'), x); } else if (!vu) CF.liberer();
   }
   function fermer() { vu = null; $('#apercu').hidden = true; $('#apercu').innerHTML = ''; CF.liberer(); }
   const quitter = () => { const p = stock.get(vu).parent, garde = q; fermer(); history.replaceState(null, '', '#' + (p === 'racine' ? '' : p)); q = garde; rendre(); };
@@ -138,7 +138,7 @@
     if (e.target.closest('#importer')) return $('#choix-fichiers').click();
     if (e.target.closest('[data-fermer]')) return quitter();
   });
-  addEventListener('keydown', e => { if (e.key === 'Escape' && vu) quitter(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && vu && !document.fullscreenElement) quitter(); });
   $('#q').oninput = e => { q = e.target.value.trim(); if (vu) fermer(); rendre(); };
   addEventListener('beforeunload', e => { if (!CF.MODE_DEMO && (envois.actif() || exports)) e.preventDefault(); });
   stock.surMaj(() => { if (ouvert && !vu) rendre(); });

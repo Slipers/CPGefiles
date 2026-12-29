@@ -8,7 +8,7 @@ const { autoUpdater } = require('electron-updater');
 const COULEURS = { light: { color: '#00000000', symbolColor: '#f3f0ff' }, dark: { color: '#00000000', symbolColor: '#f3f0ff' } };
 const PAGE = path.join(__dirname, '..', 'index.html');
 const BANDE = 41;   // hauteur des boutons de la fenêtre, à côté des onglets
-let win = null;
+let win = null, jetonVideo = null;
 
 function creer() {
   win = new BrowserWindow({
@@ -23,7 +23,10 @@ function creer() {
   // La fenêtre n'affiche que l'application : ni page web, ni fenêtre supplémentaire
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
-  win.webContents.session.setPermissionRequestHandler((wc, permission, repondre) => repondre(false));
+  // Seule permission : le plein écran, pour les vidéos
+  win.webContents.session.setPermissionRequestHandler((wc, permission, repondre) => repondre(permission === 'fullscreen'));
+  // Une balise vidéo ne sait pas donner l'accès à Drive : on l'ajoute à ses requêtes, et à elles seules
+  win.webContents.session.webRequest.onBeforeSendHeaders({ urls: ['https://www.googleapis.com/drive/v3/files/*'] }, (d, suite) => suite(d.resourceType === 'media' && jetonVideo ? { requestHeaders: { ...d.requestHeaders, Authorization: 'Bearer ' + jetonVideo } } : {}));
   // Un envoi est en cours : on demande avant de fermer
   win.webContents.on('will-prevent-unload', e => {
     const r = dialog.showMessageBoxSync(win, { type: 'warning', title: 'CPGefiles', message: 'Un travail n\'est pas terminé.', detail: 'Un envoi vers Google Drive est en cours, ou un ensemble de mnemo n\'est pas enregistré. Si tu fermes maintenant, ce qui reste sera perdu.', buttons: ['Attendre', 'Fermer quand même'], defaultId: 0, cancelId: 0 });
@@ -36,6 +39,8 @@ ipcMain.on('cpge:theme', (e, t) => { if (win && win.setTitleBarOverlay && proces
 
 /* Seule la page de l'application peut appeler les fonctions ci-dessous */
 const gerer = (nom, f) => ipcMain.handle('cpge:' + nom, (e, ...a) => { if (!win || e.senderFrame !== win.webContents.mainFrame) throw new Error('refusé'); return f(...a); });
+
+gerer('jeton-video', j => { jetonVideo = typeof j === 'string' && /^[\w.~+/=-]+$/.test(j) ? j : null; });
 
 /* Nom accepté par Windows, sans chemin caché */
 const propre = n => { const s = String(n).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '').slice(0, 180) || 'fichier'; return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s) ? '_' + s : s; };

@@ -74,7 +74,7 @@ window.CF = window.CF || {};
     pdf: ['PDF', '#e5484d'], lhe: ['LHE', '#6d4aff'], tex: ['TEX', '#6d4aff'], py: ['PY', '#2f7de1'], ipynb: ['PY', '#2f7de1'],
     png: ['IMG', '#0e9f8e'], jpg: ['IMG', '#0e9f8e'], jpeg: ['IMG', '#0e9f8e'], webp: ['IMG', '#0e9f8e'], svg: ['IMG', '#0e9f8e'], gif: ['IMG', '#0e9f8e'],
     docx: ['DOC', '#3b6fd8'], odt: ['DOC', '#3b6fd8'], txt: ['TXT', '#6f6c7d'], md: ['TXT', '#6f6c7d'],
-    xlsx: ['XLS', '#1f9254'], csv: ['CSV', '#1f9254'], pptx: ['PPT', '#d9680f'], zip: ['ZIP', '#9a7b12'], mp4: ['VID', '#c02f86'], mp3: ['SON', '#c02f86'],
+    xlsx: ['XLS', '#1f9254'], csv: ['CSV', '#1f9254'], pptx: ['PPT', '#d9680f'], zip: ['ZIP', '#9a7b12'], mp4: ['VID', '#c02f86'], m4v: ['VID', '#c02f86'], mov: ['VID', '#c02f86'], webm: ['VID', '#c02f86'], mkv: ['VID', '#c02f86'], ogv: ['VID', '#c02f86'], avi: ['VID', '#c02f86'], wmv: ['VID', '#c02f86'], mpg: ['VID', '#c02f86'], mp3: ['SON', '#c02f86'],
   };
   const ext = nom => { const m = /\.([a-z0-9]{1,8})$/i.exec(nom); return m ? m[1].toLowerCase() : ''; };
   const type = nom => TYPES[ext(nom)] || ['···', '#6f6c7d'];

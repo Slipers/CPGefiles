@@ -221,6 +221,13 @@
   const liberer = v => { if (v._url) URL.revokeObjectURL(v._url); v._url = null; };
   const retirer = v => { v._id = null; liberer(v); v.remove(); montrerVolets(); };
   function montrerVolets() { const l = $$('#apercu > .volet'); l.forEach(v => { v.hidden = v !== actif.volet && !v.classList.contains('sort'); }); $('#apercu').hidden = l.every(v => v.hidden); }
+  // Vidéo lue sur Drive au fur et à mesure (application seulement) ; une copie hors ligne se lit directement
+  CF.flux = async (x, neuf) => {
+    if (!bureau || CF.MODE_DEMO || stock.lecture || x.horsligne || x.fichier || !CF.VIDEOS.includes(ext(x.nom))) return null;
+    await bureau.jetonVideo(await CF.compte.jeton(neuf)); return CF.drive.adresse(x.id);
+  };
+  // L'accès à Drive dure une heure : on le garde à jour pendant une longue vidéo
+  setInterval(() => { if (bureau && $('.volet video')) CF.compte.jeton().then(bureau.jetonVideo).catch(() => {}); }, 3e4);
   async function apercu(id, sens) {
     if (!vu) { avant = document.activeElement; suite = (etat.ordre || []).filter(i => !stock.get(i).dossier); if (!suite.includes(id)) suite = stock.recents().map(x => x.id); }
     vu = id;
@@ -236,8 +243,9 @@
     montrerVolets(); dessinerOnglets();
     v.querySelector('[data-act=fermer]').focus();
     let h;
-    try { h = await CF.corpsApercu(x, charge && CF.affichable(x) ? await stock.contenu(x) : null, u => { if (v._id === id) { liberer(v); v._url = u; } else URL.revokeObjectURL(u); }); } catch (e) { h = `<p class="a-info">${esc(CF.compte.traduire(e).message)}</p>`; }
-    if (v._id === id) v.querySelector('.a-corps').innerHTML = h;
+    try { const flux = await CF.flux(x); h = await CF.corpsApercu(x, !flux && charge && CF.affichable(x) ? await stock.contenu(x) : null, u => { if (v._id === id) { liberer(v); v._url = u; } else URL.revokeObjectURL(u); }, flux); } catch (e) { h = `<p class="a-info">${esc(CF.compte.traduire(e).message)}</p>`; }
+    if (v._id !== id) return;
+    v.querySelector('.a-corps').innerHTML = h; CF.suivreVideo(v.querySelector('.a-corps'), x, x.horsligne || x.fichier ? null : () => CF.flux(x, true));
   }
   function fermerApercu() { const v = actif.volet; vu = null; actif.volet = null; v._id = null; v.classList.add('sort'); setTimeout(() => retirer(v), 170); dessinerOnglets(); if (avant && avant.isConnected) avant.focus(); }
   $('#apercu').addEventListener('click', e => {
@@ -659,6 +667,7 @@
     const to = CF.touche(e); if (to) { e.preventDefault(); return toucheOnglet(to); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (vu === MNEMO) nouvelOnglet(); else if (vu) fermerApercu(); return $('#q').select(); }
     if (vu === MNEMO) { if (e.key === 'Escape') fermerMenu(); return; }
+    if (vu && document.fullscreenElement) return;   // Échap ne fait que quitter le plein écran
     if (vu) { const s = { ArrowLeft: '.a-prec', ArrowRight: '.a-suiv' }[e.key], b = s && actif.volet.querySelector(s); if (b) b.click(); if (e.key === 'Escape') { if (!$('#menu-contexte').hidden) return fermerMenu(); fermerApercu(); } return; }
     if (e.key === 'Escape') { if (!$('#menu-contexte').hidden) return fermerMenu(); if (document.activeElement === $('#q') && etat.q) { $('#q').value = ''; etat.q = ''; return rendre(); } if (etat.choix.size) return choisir([]); return; }
     if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) || !$('#menu-contexte').hidden) return;
@@ -700,7 +709,7 @@
   function reglages() {
     const choix = (nom, titre, texte, options, actuel) => `<fieldset><legend>${titre}</legend>${texte ? `<small>${texte}</small>` : ''}<div class="seg">${options.map(([v, t]) => `<button type="button" data-r="${nom}" data-v="${v}" aria-pressed="${v === actuel}">${t}</button>`).join('')}</div></fieldset>`;
     return dialogue({ titre: 'Paramètres', ok: 'Fermer', seul: true,
-      html: `<div class="reglages">${choix('vignettes', 'Aperçu des fichiers', 'La vraie première page des PDF, les images et le début des textes. Chaque fichier est téléchargé une fois (40 Mo au plus).', [['oui', 'Vraie image'], ['non', 'Illustration']], vraies() ? 'oui' : 'non')}${choix('theme', 'Thème', '', [['light', 'Clair'], ['dark', 'Sombre'], ['auto', 'Automatique']], memo('theme') || 'auto')}${choix('densite', 'Listes', '', [['', 'Confortables'], ['compact', 'Compactes']], memo('densite') || '')}${choix('affichage', 'Affichage', '', [['liste', 'Liste'], ['grille', 'Grande icône']], etat.affichage)}</div>`,
+      html: `<div class="reglages">${choix('vignettes', 'Aperçu des fichiers', 'La vraie première page des PDF, les images, une image des vidéos et le début des textes. Chaque fichier est téléchargé une fois (40 Mo au plus) ; une vidéo, seulement en partie.', [['oui', 'Vraie image'], ['non', 'Illustration']], vraies() ? 'oui' : 'non')}${choix('theme', 'Thème', '', [['light', 'Clair'], ['dark', 'Sombre'], ['auto', 'Automatique']], memo('theme') || 'auto')}${choix('densite', 'Listes', '', [['', 'Confortables'], ['compact', 'Compactes']], memo('densite') || '')}${choix('affichage', 'Affichage', '', [['liste', 'Liste'], ['grille', 'Grande icône']], etat.affichage)}</div>`,
       apres() {
         dlg.querySelector('.reglages').onclick = e => {
           const b = e.target.closest('[data-r]'); if (!b) return;
@@ -709,7 +718,7 @@
         };
       } });
   }
-  const raccourcis = () => dialogue({ titre: 'Raccourcis clavier', ok: 'Fermer', seul: true, html: `<dl class="infos touches">${[['Ctrl K', 'Rechercher'], ['Entrée', 'Ouvrir'], ['Ctrl T', 'Nouvel onglet'], ['Ctrl W', 'Fermer l\'onglet'], ['Ctrl Tab', 'Onglet suivant (avec Maj, précédent)'], ['Ctrl Maj T', 'Rouvrir le dernier onglet fermé'], ['Molette', 'Cliquer avec la molette : ouvrir dans un nouvel onglet'], ['F2', 'Renommer'], ['Suppr', 'Mettre à la corbeille'], ['Ctrl A', 'Tout sélectionner'], ['Glisser', 'Depuis un espace vide : encadrer des fichiers. Avec Ctrl, compléter la sélection'], ['Ctrl C', 'Copier'], ['Ctrl X', 'Couper'], ['Ctrl V', 'Coller'], ['Ctrl Z', 'Annuler la dernière action'], ['Retour arrière', 'Dossier parent'], ['← →', 'Fichier précédent ou suivant, dans l\'aperçu'], ['Échap', 'Fermer']].map(([k, t]) => `<dt><kbd>${k}</kbd></dt><dd>${t}</dd>`).join('')}</dl>` });
+  const raccourcis = () => dialogue({ titre: 'Raccourcis clavier', ok: 'Fermer', seul: true, html: `<dl class="infos touches">${[['Ctrl K', 'Rechercher'], ['Entrée', 'Ouvrir'], ['Ctrl T', 'Nouvel onglet'], ['Ctrl W', 'Fermer l\'onglet'], ['Ctrl Tab', 'Onglet suivant (avec Maj, précédent)'], ['Ctrl Maj T', 'Rouvrir le dernier onglet fermé'], ['Molette', 'Cliquer avec la molette : ouvrir dans un nouvel onglet'], ['F2', 'Renommer'], ['Suppr', 'Mettre à la corbeille'], ['Ctrl A', 'Tout sélectionner'], ['Glisser', 'Depuis un espace vide : encadrer des fichiers. Avec Ctrl, compléter la sélection'], ['Ctrl C', 'Copier'], ['Ctrl X', 'Couper'], ['Ctrl V', 'Coller'], ['Ctrl Z', 'Annuler la dernière action'], ['Retour arrière', 'Dossier parent'], ['← →', 'Fichier précédent ou suivant, dans l\'aperçu ; reculer ou avancer dans une vidéo'], ['Espace', 'Lire ou mettre en pause une vidéo'], ['Échap', 'Fermer']].map(([k, t]) => `<dt><kbd>${k}</kbd></dt><dd>${t}</dd>`).join('')}</dl>` });
   const auto = matchMedia('(prefers-color-scheme: dark)');
 
   /* Mise à jour prête : compte à rebours, en pause tant que quelque chose est en cours */
@@ -738,7 +747,7 @@
   const refuser = t => { const z = $('#err-connexion'); z.className = 'erreur'; z.textContent = t; z.hidden = false; };
   async function sortir() {
     if (envois.actif() || stock.occupe()) return toast('Attends la fin des envois avant de te déconnecter.');
-    if (!CF.MODE_DEMO) { await CF.compte.deconnecter(); await stock.oublier(); if (bureau) await bureau.oublierCopies(); }
+    if (!CF.MODE_DEMO) { await CF.compte.deconnecter(); await stock.oublier(); if (bureau) { await bureau.jetonVideo(null); await bureau.oublierCopies(); } }
     envois.vider(); CF.vignettes.oublier(); ecran('#connexion');
   }
   async function entrer() {
